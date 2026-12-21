@@ -1,0 +1,58 @@
+import { test, type Page } from '@playwright/test';
+import { exportZip } from './history';
+
+/** Pictures for looking at, not a check. Run with SHOTS=<folder> npx playwright test shots */
+const dir = process.env.SHOTS;
+test.skip(!dir, 'only runs when SHOTS names a folder');
+declare const window: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+const SIZES = { ipad: { width: 1180, height: 820 }, phone: { width: 390, height: 844 }, wide: { width: 844, height: 390 } } as const;
+const go = (page: Page, name: string) => page.getByRole('navigation').getByRole('button', { name }).click();
+
+async function setup(page: Page, size: keyof typeof SIZES, dark: boolean) {
+  await page.setViewportSize(SIZES[size]);
+  await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
+  await page.goto('/');
+  await page.getByLabel('FTP (W)').fill('240');
+  await page.getByRole('button', { name: 'Continue' }).click();
+}
+const snap = (page: Page, name: string, full = false) => page.waitForTimeout(500).then(() => (full
+  ? page.evaluate(() => { const b = document.querySelector('.body') as HTMLElement; b.style.height = 'auto'; b.style.overflow = 'visible'; document.documentElement.style.height = 'auto'; document.body.style.height = 'auto'; (document.querySelector('#root') as HTMLElement).style.height = 'auto'; (document.querySelector('.app') as HTMLElement).style.height = 'auto'; }) : undefined))
+  .then(() => page.screenshot({ path: `${dir}/${name}.png`, fullPage: full }));
+
+for (const [size, dark] of [['ipad', false], ['phone', true]] as const) {
+  test(`analysis ${size}`, async ({ page }) => {
+    await setup(page, size, dark);
+    await go(page, 'History');
+    await page.locator('#ride-files').setInputFiles({ name: 'export.zip', mimeType: 'application/zip', buffer: exportZip(26).zip });
+    await page.getByText('Finished.').waitFor({ timeout: 45_000 });
+    await snap(page, `${size}-history`);
+    await go(page, 'Trends'); await snap(page, `${size}-trends`, true);
+    await go(page, 'History'); await page.locator('.rides button', { hasText: 'VO2 intervals' }).first().click();
+    await page.getByText('Best power for every duration').waitFor();
+    await snap(page, `${size}-activity`, true);
+  });
+}
+for (const size of ['ipad', 'phone', 'wide'] as const) {
+  test(`riding ${size}`, async ({ page }) => {
+    await setup(page, size, size === 'phone');
+    await page.evaluate(() => window.ridelabDevices.setSimulated(true));
+    await snap(page, `${size}-home`);
+    await page.getByRole('button', { name: 'Start riding' }).click();
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => { for (let i = 0; i < 260; i++) window.ridelabRide.step(1); });
+    await page.waitForTimeout(3500);
+    await snap(page, `${size}-ride`);
+    await page.getByRole('button', { name: 'Pause' }).click(); await page.getByRole('button', { name: 'Discard ride' }).click(); await page.getByRole('button', { name: /Yes/ }).click();
+    await go(page, 'Workouts'); await snap(page, `${size}-workouts`);
+    await page.getByRole('button', { name: /^Over-unders/ }).click(); await snap(page, `${size}-detail`);
+    await page.getByRole('button', { name: 'Ride this' }).click(); await page.getByRole('button', { name: 'Start riding' }).click();
+    await page.waitForTimeout(2500);
+    await page.evaluate(() => { for (let i = 0; i < 790; i++) window.ridelabRide.step(1); });
+    await page.waitForTimeout(4000);
+    await snap(page, `${size}-workout-ride`);
+    await page.getByRole('button', { name: 'Pause' }).click(); await page.getByRole('button', { name: 'Discard ride' }).click(); await page.getByRole('button', { name: /Yes/ }).click();
+    await go(page, 'Devices'); await snap(page, `${size}-devices`);
+    await go(page, 'Settings'); await snap(page, `${size}-settings`);
+  });
+}

@@ -1,0 +1,166 @@
+import { expect, test, type Page } from '@playwright/test';
+import { exportZip } from './history';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+declare const window: any;
+
+const errors = new WeakMap<Page, string[]>();
+test.beforeEach(async ({ page }) => {
+  const list: string[] = [];
+  errors.set(page, list);
+  page.on('pageerror', (e) => list.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') list.push(m.text()); });
+});
+test.afterEach(async ({ page }) => { expect(errors.get(page)).toEqual([]); });
+
+const tab = (page: Page, name: string) => page.getByRole('navigation').getByRole('button', { name }).click();
+async function begin(page: Page, simulate = true) {
+  await page.goto('/');
+  await page.getByLabel('FTP (W)').fill('230');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  if (!simulate) return;
+  await tab(page, 'Devices');
+  await page.getByRole('button', { name: 'Use pretend devices' }).click();
+  await expect(page.locator('.light.connected')).toHaveCount(3);
+}
+/** Run the ride's own clock ahead without waiting for it. */
+const forward = (page: Page, secs: number) => page.evaluate((n) => { for (let i = 0; i < n; i++) window.ridelabRide.step(1); }, secs);
+
+test('free ride: pair, ride, shift from the Click, lap, save and see the analysis', async ({ page }) => {
+  await begin(page);
+  await page.getByRole('button', { name: 'Press +' }).click();
+  await expect(page.getByText('Last button: +')).toBeVisible();
+  await tab(page, 'Ride');
+  await page.getByRole('radio', { name: 'Timber rollers' }).click();
+  await page.getByRole('button', { name: 'Start riding' }).click();
+  await expect(page.getByTestId('time')).not.toHaveText('0:00');
+  await expect(async () => expect(Number(await page.getByTestId('power').textContent())).toBeGreaterThan(80)).toPass();
+
+  const gear = Number(await page.getByTestId('gear').textContent());
+  const before = await page.evaluate(() => window.ridelabDevices.sim.grade);
+  for (let i = 0; i < 3; i++) { await page.evaluate(() => window.ridelabDevices.sim.press('plus')); await page.waitForTimeout(150); }
+  await expect(page.getByTestId('gear')).toHaveText(String(gear + 3));
+  await expect.poll(() => page.evaluate(() => window.ridelabDevices.sim.grade)).toBeGreaterThan(before + 0.5);
+  await page.evaluate(() => window.ridelabDevices.sim.press('b'));
+  await expect(page.getByTestId('gear')).toHaveText(String(gear + 2));
+
+  await forward(page, 700);
+  await page.getByRole('button', { name: 'Lap' }).click();
+  await forward(page, 200);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Finish and save' }).click();
+  await expect(page.getByRole('heading', { name: 'Timber rollers' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Gears you used' })).toBeVisible();
+
+  const box = (await page.locator('.streams canvas').boundingBox())!;
+  await page.mouse.move(box.x + 200, box.y + 80); await page.mouse.down(); await page.mouse.move(box.x + 500, box.y + 80, { steps: 5 }); await page.mouse.up();
+  await expect(page.getByText('Selected')).toBeVisible();
+  const dl = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export FIT' }).click();
+  expect((await dl).suggestedFilename()).toMatch(/\.fit$/);
+});
+
+test('a ride survives the app being killed', async ({ page }) => {
+  await begin(page);
+  await tab(page, 'Ride');
+  await page.getByRole('button', { name: 'Start riding' }).click();
+  await expect(page.getByTestId('time')).not.toHaveText('0:00');
+  await forward(page, 120);
+  // Count what has really reached storage: all but the last few seconds.
+  await expect.poll(() => page.evaluate(() => new Promise<number>((ok) => { const r = indexedDB.open('ridelab'); r.onsuccess = () => { const q = r.result.transaction('chunks').objectStore('chunks').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result.reduce((a: number, c: any) => a + c.data.length, 0)); }; }; }))).toBeGreaterThanOrEqual(120);
+  await page.reload();
+  await expect(page.getByText('You have an unsaved ride')).toBeVisible();
+  await page.getByRole('button', { name: 'Save it' }).click();
+  await expect(page.getByRole('heading', { name: 'Lakeside loop' })).toBeVisible();
+  await expect(page.locator('.figures').first()).toContainText(/2:\d\d/);
+  await page.reload();
+  await expect(page.getByText('You have an unsaved ride')).toHaveCount(0);
+});
+
+test('workout: ERG targets reach the trainer, shifting changes intensity, results are compared', async ({ page }) => {
+  await begin(page);
+  await tab(page, 'Workouts');
+  await page.getByRole('button', { name: /^VO2 max 5 × 3/ }).click();
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await page.getByRole('button', { name: 'Start riding' }).click();
+  await expect(page.getByTestId('time')).not.toHaveText('0:00');
+  await page.getByRole('button', { name: 'Skip step' }).click();
+  await expect.poll(() => page.evaluate(() => window.ridelabDevices.sim.target)).toBe(Math.round(230 * 1.17));
+  await page.evaluate(() => window.ridelabDevices.sim.press('plus'));
+  await expect(page.getByTestId('gear')).toHaveText('102%');
+  await expect.poll(() => page.evaluate(() => window.ridelabDevices.sim.target)).toBe(Math.round(230 * 1.17 * 1.02));
+  await expect(async () => expect(Number(await page.getByTestId('power').textContent())).toBeGreaterThan(240)).toPass();
+  await forward(page, 175);
+  await page.keyboard.press('Space');
+  await page.getByRole('button', { name: 'Finish and save' }).click();
+  await expect(page.getByRole('heading', { name: 'Workout, planned and ridden' })).toBeVisible();
+  await expect(page.locator('tr', { hasText: 'Hard 1 of 5' })).toContainText('On target');
+});
+
+test('ramp test ends when the legs do and offers a new FTP', async ({ page }) => {
+  await begin(page);
+  await tab(page, 'Workouts');
+  await page.getByRole('button', { name: /^Ramp test/ }).click();
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await page.getByRole('button', { name: 'Start riding' }).click();
+  await expect(page.getByTestId('time')).not.toHaveText('0:00');
+  await page.evaluate(() => { const r = window.ridelabRide; const d = window.ridelabDevices; for (let i = 0; i < 1000; i++) { d.live = { ...d.live, power: r.store.get().target, cadence: 88, at: Date.now() }; r.step(1); } d.sim.resting = true; for (let i = 0; i < 12; i++) { d.live = { ...d.live, power: 40, cadence: 25, at: Date.now() }; r.step(1); } });
+  await expect(page.getByText('Workout complete')).toBeVisible();
+  // With nobody pedalling, the ride pauses itself.
+  await page.getByRole('button', { name: 'Finish and save' }).click();
+  await expect(page.getByRole('heading', { name: /Your test puts FTP at \d+ W/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Use \d+ W/ }).click();
+  await tab(page, 'Settings');
+  await expect(page.getByLabel('FTP (W)').first()).not.toHaveValue('230');
+});
+
+test('import a big export, then trends, backup and restore', async ({ page }) => {
+  const { zip, rides, copies } = exportZip(20);
+  await begin(page, false);
+  await tab(page, 'History');
+  await page.locator('#ride-files').setInputFiles({ name: 'export.zip', mimeType: 'application/zip', buffer: zip });
+  await expect(page.getByText(`Finished. ${rides} added, ${copies} already here, 0 not rides.`)).toBeVisible({ timeout: 60_000 });
+  await tab(page, 'Trends');
+  await expect(page.getByRole('heading', { name: 'Fitness and fatigue' })).toBeVisible();
+  await expect(page.getByText('Your critical power model')).toBeVisible();
+  await tab(page, 'Settings');
+  const dl = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Make a backup' }).click();
+  const path = await (await dl).path();
+  await page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('ridelab'); r.onsuccess = () => { const t = r.result.transaction(['activities', 'streams'], 'readwrite'); t.objectStore('activities').clear(); t.objectStore('streams').clear(); t.oncomplete = () => { r.result.close(); ok(1); }; }; }));
+  await page.locator('#restore').setInputFiles(path);
+  await expect(page.getByText(`Restored ${rides} rides and your settings.`)).toBeVisible({ timeout: 30_000 });
+});
+
+test('build a workout and import a Zwift one', async ({ page }) => {
+  await begin(page, false);
+  await tab(page, 'Workouts');
+  await page.getByRole('button', { name: 'Build a workout' }).click();
+  await page.getByLabel('Name').fill('Tuesday special');
+  await page.getByRole('button', { name: 'Add 5 × 3 min intervals' }).click();
+  await page.getByRole('button', { name: 'Save workout' }).click();
+  await expect(page.getByRole('button', { name: /Tuesday special/ })).toContainText('55 min');
+  await page.locator('#zwo-file').setInputFiles({ name: 'a.zwo', mimeType: 'text/xml', buffer: Buffer.from('<workout_file><name>From Zwift</name><workout><Warmup Duration="600" PowerLow="0.4" PowerHigh="0.7"/><IntervalsT Repeat="4" OnDuration="30" OffDuration="30" OnPower="1.2" OffPower="0.5"/></workout></workout_file>') });
+  await expect(page.getByRole('button', { name: /From Zwift/ })).toContainText('14 min');
+});
+
+test('the world stays inside its drawing budget on every route', async ({ page }) => {
+  await begin(page);
+  for (const route of ['Lakeside loop', 'Timber rollers', 'High pass']) {
+    await tab(page, 'Ride');
+    await page.getByRole('radio', { name: route }).click();
+    await page.getByRole('button', { name: 'Start riding' }).click();
+    await expect(page.getByTestId('time')).not.toHaveText('0:00');
+    const worst = await page.evaluate(() => {
+      const w = window.ridelabWorld; const L = w.route.length; const max = { calls: 0, triangles: 0, geometries: 0 };
+      for (let k = 0; k < 10; k++) { w.snap(); w.update({ distance: (k / 10) * L, speed: 8, cadence: 80, power: 200 }, 0.016); w.render(16); const s = w.stats(); for (const key of ['calls', 'triangles', 'geometries'] as const) max[key] = Math.max(max[key], s[key]); }
+      return max;
+    });
+    expect(worst.calls).toBeLessThan(100);
+    expect(worst.triangles).toBeLessThan(150_000);
+    expect(worst.geometries).toBeLessThan(220); // scenery left behind is freed
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await page.getByRole('button', { name: 'Discard ride' }).click();
+    await page.getByRole('button', { name: 'Yes, throw it away' }).click();
+  }
+});

@@ -1,0 +1,16 @@
+import type { Athlete } from './analysis/types';
+import { createSavedStore } from './store';
+
+export interface Settings extends Athlete {
+  hillFeel: number; battery: boolean; setUp: boolean; view: string; lastRoute: string;
+}
+export const settings = createSavedStore<Settings>('ridelab.settings', {
+  weightKg: 75, bikeKg: 8, lthr: 165, maxHr: 185, restHr: 55, ftp: [{ from: '2000-01-01', watts: 200 }],
+  hillFeel: 0.5, battery: false, setUp: false, view: 'chase', lastRoute: 'lake',
+});
+export const currentFtp = () => settings.get().ftp.at(-1)!.watts;
+export function setFtp(watts: number, from: string) {
+  const s = settings.get();
+  const ftp = s.setUp ? [...s.ftp.filter((f) => f.from < from), { from, watts }] : [{ from: '2000-01-01', watts }];
+  settings.set({ ftp });
+}

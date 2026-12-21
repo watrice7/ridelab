@@ -1,0 +1,78 @@
+import { useMemo } from 'react';
+import { devices, type Slot } from '../ble/devices';
+import { plannedLoad, totalSecs, type Workout } from '../engine/workout';
+import { settings } from '../settings';
+import { useStore } from '../store';
+import { ROUTES, Route } from '../world/route';
+import type { View } from '../world/world';
+import { hours, int } from './format';
+import { WorkoutShape } from './WorkoutShape';
+import { WorldView } from './WorldView';
+
+export function Profile({ route, at, height = 56 }: { route: Route; at?: number; height?: number }) {
+  const { line, area, top } = useMemo(() => {
+    const N = 160;
+    const h = Array.from({ length: N + 1 }, (_, i) => route.height((i / N) * route.length - (i === N ? 0.01 : 0)));
+    const max = Math.max(40, ...h);
+    const l = h.map((y, i) => `${i ? 'L' : 'M'}${(i / N) * 1000},${(height - 3 - (y / max) * (height - 8)).toFixed(1)}`).join('');
+    return { line: l, area: `${l}V${height}H0Z`, top: max };
+  }, [route, height]);
+  const x = at === undefined ? 0 : ((at % route.length) / route.length) * 1000;
+  return (
+    <svg className="profile" viewBox={`0 0 1000 ${height}`} preserveAspectRatio="none" style={{ height }} role="img" aria-label={`Elevation profile, highest point ${Math.round(top)} metres`}>
+      <path d={area} className="hill" /><path d={line} className="ridge" vectorEffect="non-scaling-stroke" />
+      {at !== undefined && <line x1={x} x2={x} y1={0} y2={height} className="now" vectorEffect="non-scaling-stroke" />}
+    </svg>
+  );
+}
+
+const NAMES: Record<Slot, string> = { trainer: 'Trainer', clickRight: 'Click', hr: 'Heart rate', clickLeft: 'Left Click' };
+
+export function RideHome({ workout, onClearWorkout, onStart, go }: { workout?: Workout; onClearWorkout(): void; onStart(r: Route): void; go(tab: string): void }) {
+  const cfg = useStore(settings);
+  const dev = useStore(devices.store);
+  const route = useMemo(() => new Route(ROUTES.find((r) => r.id === cfg.lastRoute) ?? ROUTES[0]), [cfg.lastRoute]);
+  const climbing = useMemo(() => Math.round(route.climbing), [route]);
+  const started = useMemo(() => performance.now(), [route]);
+  const ready = dev.slots.trainer.link === 'connected';
+  const plan = workout && plannedLoad(workout);
+  return (
+    <main className="home">
+      <div className="stage">
+        <WorldView route={route} view={'chase' as View} quality="battery" state={(now) => ({ distance: route.length * 0.24 + ((now - started) / 1000) * 5, speed: 5, cadence: 62, power: 120 })} />
+        <div className="routepick" role="radiogroup" aria-label="Route">
+          {ROUTES.map((r) => <button key={r.id} role="radio" aria-checked={r.id === route.def.id} onClick={() => settings.set({ lastRoute: r.id })}>{r.name}</button>)}
+        </div>
+      </div>
+      <section className="launch">
+        <div className="routeinfo">
+          <h1>{route.def.name}</h1>
+          <p>{route.def.about}. {route.def.km} km a lap with {climbing} m of climbing.</p>
+          <Profile route={route} height={60} />
+        </div>
+        <div className="plan">
+          {workout ? (
+            <>
+              <h2>{workout.name}</h2>
+              <p>{hours(totalSecs(workout))}{!workout.test && plan && `, load ${int(plan.tss)}`}. {workout.test ? workout.about : 'The trainer sets the resistance for you.'}</p>
+              <WorkoutShape workout={workout} height={48} />
+              <button className="link" onClick={onClearWorkout}>Ride without a workout</button>
+            </>
+          ) : (
+            <>
+              <h2>Free ride</h2>
+              <p>Hills change the resistance and you change the gears.</p>
+              <button className="link" onClick={() => go('workouts')}>Choose a workout</button>
+            </>
+          )}
+        </div>
+        <div className="go">
+          <button className="primary big" onClick={() => onStart(route)}>{ready ? 'Start riding' : 'Start without a trainer'}</button>
+          <button className="status" onClick={() => go('devices')}>
+            {(['trainer', 'clickRight', 'hr'] as Slot[]).map((s) => { const l = dev.slots[s].link; return <span key={s}><i className={l} />{NAMES[s]} {l === 'connected' ? 'connected' : l === 'none' ? 'not set up' : l === 'failed' ? 'not found' : 'connecting'}</span>; })}
+          </button>
+        </div>
+      </section>
+    </main>
+  );
+}

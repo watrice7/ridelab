@@ -1,1 +1,106 @@
-# ridelab
+# RideLab
+
+A solo indoor cycling app for iPad and iPhone. It drives a Wahoo KICKR CORE, shifts with a Zwift Click v2, reads any Bluetooth heart rate strap, and puts most of its effort into analysis.
+
+- **Ride** three generated 3D routes with 24 virtual gears, or let a workout set the resistance.
+- **Train** with 12 built-in workouts, a ramp test, a 20-minute test, your own workouts and Zwift `.zwo` files.
+- **Analyse** every ride: load, intervals, zones, power curve, heart rate drift, W' balance, cadence and force, gear use. Trends cover fitness, fatigue, form, critical power and how much power you keep when tired.
+- **Import** your history from Strava, Garmin and Zwift. Rides that appear in more than one are kept once.
+
+Everything stays on your device. There is no account and no server.
+
+> **Not yet tried on real hardware.** The app is tested with simulated devices. Trainer feel, the Click, and frame rate on an iPad still need checking with the list below.
+
+## Install on your iPad or iPhone
+
+You need a Mac with [Node.js 24 or newer](https://nodejs.org) and Xcode 27 or newer from the App Store. Open Xcode once and let it install iOS support.
+
+1. Download the code and open it in Xcode. In Terminal, in the folder you want to keep it in:
+
+   ```bash
+   git clone https://github.com/watrice7/ridelab ridelab
+   ```
+   ```bash
+   cd ridelab
+   ```
+   ```bash
+   npm install
+   ```
+   ```bash
+   npm run ios
+   ```
+2. In Xcode, choose **Settings, Accounts** and add your Apple ID.
+3. Click **App** at the top of the left sidebar, choose the **App** target, then **Signing & Capabilities**. Tick **Automatically manage signing** and choose your name under **Team**. If Xcode says the bundle identifier is taken, change `app.ridelab.trainer` to something of your own, and keep using that one.
+4. Connect the iPad by USB, unlock it and tap **Trust**. Choose it at the top of the Xcode window and press the play button.
+5. The first time, iPadOS asks for two permissions:
+   - **Settings, Privacy & Security, Developer Mode**: turn it on and restart.
+   - **Settings, General, VPN & Device Management**: tap your Apple ID and trust it.
+6. Open RideLab and allow Bluetooth.
+
+### Every seven days
+
+Apps signed with a free Apple ID stop opening after 7 days. Connect the iPad and press play in Xcode again. Your rides stay.
+
+**Do not delete the app to fix a problem.** Deleting it deletes your rides. Save a backup first in **Settings, Backup**. Each ride is also saved as a FIT file in the Files app, under **On My iPad, RideLab, Rides**, but those go with the app too.
+
+## First ride with real hardware
+
+Close Zwift and the Wahoo app completely first; the trainer accepts one app at a time.
+
+| Try | It should |
+| --- | --- |
+| Devices, Trainer, **Find**, while turning the pedals | Connect and show watts and cadence |
+| Tap **100 W**, then **180 W** | Get harder, and feel the same at any cadence |
+| Tap **Flat road**, then **6% hill** | Get clearly harder on the hill |
+| Find the right Click puck, press **+** and **B** | Show each press on the Devices screen |
+| Leave the Click alone for two minutes, then press **+** | Still respond |
+| Free ride, shift through several gears | Feel each shift within about a second |
+| A workout, then stop pedalling | Pause, and ease back in when you restart |
+| Ride for 20 minutes | Stay smooth, without the iPad getting hot. If not, use **Settings, Save battery** |
+
+If something is wrong, open **Devices, Bluetooth log** and tap **Share** straight afterwards. The log shows exactly what the trainer and Click sent.
+
+### If the Click stops responding
+
+Zwift locks the Click v2 to its own app, so it can go quiet elsewhere. Connect it in Zwift, use it for a few minutes, then close Zwift completely. People report that this lasts about a day. RideLab does not bypass the lock. The shift buttons on screen always work.
+
+## Click buttons
+
+| Button | Free ride | Workout |
+| --- | --- | --- |
+| **+** | Harder gear | 2% harder |
+| **B** or **–** | Easier gear | 2% easier |
+| **Y** | Change camera | 5% harder |
+| **Z** | Pause | 5% easier |
+| **A** | Lap | Press twice to skip a step |
+
+Virtual gears work by changing the hill the trainer simulates, so on steep climbs the lightest and heaviest gears can reach the trainer's limit. The screen says when that happens.
+
+## Import your history
+
+- **Strava:** Settings, My Account, Download or Delete Your Account, **Request Your Archive**. Import the zip as it is.
+- **Garmin:** request your data at garmin.com under Account, **Export Your Data**. Import the zip as it is.
+- **Zwift:** download FIT files from your activities on zwift.com, or import the Strava archive if your Zwift rides are already there.
+
+Single `.fit`, `.gpx` and `.tcx` files work too.
+
+## Develop
+
+```bash
+npm run dev
+```
+
+Desktop Chrome works with real devices over Web Bluetooth. **Devices, Use pretend devices** works anywhere.
+
+| Command | Does |
+| --- | --- |
+| `npm test` | Unit tests |
+| `npm run e2e` | Full rides in a browser with simulated devices |
+| `SHOTS=folder npx playwright test shots` | Screenshots of every screen |
+| `npm run ios` | Build, copy into the iOS project and open Xcode |
+
+Code is split so each part can be tested alone: `src/ble` talks to devices, `src/engine` runs the ride, `src/world` draws it, `src/analysis` is pure maths, `src/data` stores and imports, `src/ui` is the screens.
+
+The repository is public. `.gitignore` blocks ride files, zips and backups; keep them out.
+
+RideLab is not affiliated with Zwift, Wahoo, Garmin or Strava.

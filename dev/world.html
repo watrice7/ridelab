@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%}canvas{width:100%;height:100%;display:block}</style><canvas id="c"></canvas>
+<script type="module">
+import { World } from '/src/world/world.ts';
+import { getRoute } from '/src/world/route.ts';
+const q = new URLSearchParams(location.search);
+const w = new World(document.getElementById('c'), getRoute(q.get('route')));
+w.view = q.get('view') || 'chase';
+w.resize(innerWidth, innerHeight);
+const s = { distance: +q.get('d'), speed: 9, cadence: 88, power: 230 };
+const t0 = performance.now(); w.update(s, 0.3); window.buildMs = performance.now() - t0;
+for (let i = 0; i < 12; i++) { s.distance += 0.3; w.update(s, 0.033); }
+w.render(16); window.stats = w.stats(); document.title = 'ready';
+</script>

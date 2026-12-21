@@ -1,0 +1,22 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+ios/App/App/public/
+ios/App/CapApp-SPM/.build/
+ios/App/App/capacitor.config.json
+ios/App/App/config.xml
+DerivedData/
+xcuserdata/
+.DS_Store
+
+# The repo is public: never commit personal ride data
+*.fit
+*.fit.gz
+*.gpx
+*.gpx.gz
+*.tcx
+*.tcx.gz
+*.zip
+ridelab-backup*
+build/
