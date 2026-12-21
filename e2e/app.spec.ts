@@ -52,6 +52,8 @@ test('free ride: pair, ride, shift from the Click, lap, save and see the analysi
   await expect(page.getByRole('heading', { name: 'Timber rollers' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Gears you used' })).toBeVisible();
 
+  // The chart measures itself just after the page appears; a drag before then would miss it.
+  await expect.poll(async () => (await page.locator('.streams canvas').boundingBox())?.width ?? 0).toBeGreaterThan(500);
   const box = (await page.locator('.streams canvas').boundingBox())!;
   await page.mouse.move(box.x + 200, box.y + 80); await page.mouse.down(); await page.mouse.move(box.x + 500, box.y + 80, { steps: 5 }); await page.mouse.up();
   await expect(page.getByText('Selected')).toBeVisible();
