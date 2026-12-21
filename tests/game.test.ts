@@ -111,7 +111,6 @@ describe('getaway', () => {
     expect(hard.r.points).toBeGreaterThan(coins.r.points);
     const sprint = play('lake', plan, (g) => (g.trap ? 2 : smart(g)), { steer: true });
     expect(sprint.r.bestSprint).toBeGreaterThan(FTP * 1.8);
-    console.log('30 min points', { idle: idle.r.points, coins: coins.r.points, hard: hard.r.points, sprint: sprint.r.points });
   });
   it('reports each chase with the power the cops rode', () => {
     const { laps } = play('lake', { mins: 15, level: 'easy' }, smart);

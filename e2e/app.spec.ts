@@ -125,13 +125,19 @@ test('import a big export, then trends, backup and restore', async ({ page }) =>
   await tab(page, 'Trends');
   await expect(page.getByRole('heading', { name: 'Fitness and fatigue' })).toBeVisible();
   await expect(page.getByText('Your critical power model')).toBeVisible();
+  const bikes = { points: 1200, earned: 5200, owned: ['runabout', 'goat'], bike: 'goat', paid: [], best: 5200 };
+  const reload = async (saved: object | null) => { await page.evaluate((g) => (g ? localStorage.setItem('ridelab.garage', JSON.stringify(g)) : localStorage.removeItem('ridelab.garage')), saved); await page.reload(); };
+  await reload(bikes);
   await tab(page, 'Settings');
   const dl = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Make a backup' }).click();
   const path = await (await dl).path();
   await page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('ridelab'); r.onsuccess = () => { const t = r.result.transaction(['activities', 'streams'], 'readwrite'); t.objectStore('activities').clear(); t.objectStore('streams').clear(); t.oncomplete = () => { r.result.close(); ok(1); }; }; }));
+  await reload(null);
+  await tab(page, 'Settings');
   await page.locator('#restore').setInputFiles(path);
   await expect(page.getByText(`Restored ${rides} rides and your settings.`)).toBeVisible({ timeout: 30_000 });
+  expect(JSON.parse(await page.evaluate(() => localStorage.getItem('ridelab.garage') ?? '{}'))).toMatchObject(bikes);
 });
 
 test('build a workout and import a Zwift one', async ({ page }) => {
