@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
 import { devices, type Slot } from '../ble/devices';
 import { plannedLoad, totalSecs, type Workout } from '../engine/workout';
+import { BIKES, garage } from '../game/garage';
+import { LEVELS, type Level } from '../game/game';
 import { settings } from '../settings';
 import { useStore } from '../store';
-import { ROUTES, Route } from '../world/route';
+import { getRoute, ROUTES, type Route } from '../world/route';
 import type { View } from '../world/world';
 import { hours, int } from './format';
 import { WorkoutShape } from './WorkoutShape';
@@ -31,7 +33,10 @@ const NAMES: Record<Slot, string> = { trainer: 'Trainer', clickRight: 'Click', h
 export function RideHome({ workout, onClearWorkout, onStart, go }: { workout?: Workout; onClearWorkout(): void; onStart(r: Route): void; go(tab: string): void }) {
   const cfg = useStore(settings);
   const dev = useStore(devices.store);
-  const route = useMemo(() => new Route(ROUTES.find((r) => r.id === cfg.lastRoute) ?? ROUTES[0]), [cfg.lastRoute]);
+  const game = cfg.mode === 'game' && !workout;
+  const route = useMemo(() => getRoute(cfg.lastRoute, game), [cfg.lastRoute, game]);
+  const purse = useStore(garage);
+  const look = useMemo(() => BIKES.find((b) => b.id === purse.bike), [purse.bike]);
   const climbing = useMemo(() => Math.round(route.climbing), [route]);
   const started = useMemo(() => performance.now(), [route]);
   const ready = dev.slots.trainer.link === 'connected';
@@ -39,7 +44,7 @@ export function RideHome({ workout, onClearWorkout, onStart, go }: { workout?: W
   return (
     <main className="home">
       <div className="stage">
-        <WorldView route={route} view={'chase' as View} quality="battery" state={(now) => ({ distance: route.length * 0.24 + ((now - started) / 1000) * 5, speed: 5, cadence: 62, power: 120 })} />
+        <WorldView route={route} view={'chase' as View} quality="battery" look={look} state={(now) => ({ distance: route.length * 0.24 + ((now - started) / 1000) * 5, speed: 5, cadence: 62, power: 120 })} />
         <div className="routepick" role="radiogroup" aria-label="Route">
           {ROUTES.map((r) => <button key={r.id} role="radio" aria-checked={r.id === route.def.id} onClick={() => settings.set({ lastRoute: r.id })}>{r.name}</button>)}
         </div>
@@ -60,14 +65,27 @@ export function RideHome({ workout, onClearWorkout, onStart, go }: { workout?: W
             </>
           ) : (
             <>
-              <h2>Free ride</h2>
-              <p>Hills change the resistance and you change the gears.</p>
-              <button className="link" onClick={() => go('workouts')}>Choose a workout</button>
+              <div className="modes" role="radiogroup" aria-label="Kind of ride">{([['free', 'Free ride'], ['game', 'Getaway']] as const).map(([id, name]) => <button key={id} role="radio" aria-checked={cfg.mode === id} onClick={() => settings.set({ mode: id })}>{name}</button>)}</div>
+              {game ? (
+                <>
+                  <p className="gameinfo">The cops are behind you. Outride them, grab coins and take the hard roads for double points.</p>
+                  <div className="row tight">
+                    <select id="game-mins" aria-label="How long" value={cfg.gameMins} onChange={(e) => settings.set({ gameMins: +e.target.value })}>{[15, 30, 45, 60].map((m) => <option key={m} value={m}>{m} minutes</option>)}</select>
+                    <select id="game-level" aria-label="How hard" value={cfg.gameLevel} onChange={(e) => settings.set({ gameLevel: e.target.value as Level })}>{(Object.keys(LEVELS) as Level[]).map((l) => <option key={l} value={l}>{LEVELS[l].name}</option>)}</select>
+                  </div>
+                  <button className="link" onClick={() => go('garage')}>Garage, {int(purse.points)} points</button>
+                </>
+              ) : (
+                <>
+                  <p>Hills change the resistance and you change the gears.</p>
+                  <button className="link" onClick={() => go('workouts')}>Choose a workout</button>
+                </>
+              )}
             </>
           )}
         </div>
         <div className="go">
-          <button className="primary big" onClick={() => onStart(route)}>{ready ? 'Start riding' : 'Start without a trainer'}</button>
+          <button className="primary big" onClick={() => onStart(route)}>{ready ? (game ? 'Start the getaway' : 'Start riding') : 'Start without a trainer'}</button>
           <button className="status" onClick={() => go('devices')}>
             {(['trainer', 'clickRight', 'hr'] as Slot[]).map((s) => { const l = dev.slots[s].link; return <span key={s}><i className={l} />{NAMES[s]} {l === 'connected' ? 'connected' : l === 'none' ? 'not set up' : l === 'failed' ? 'not found' : 'connecting'}</span>; })}
           </button>

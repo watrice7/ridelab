@@ -20,15 +20,17 @@ import { smooth, StreamChart, type Panel } from './StreamChart';
 export const DUR_TICKS: [number, string][] = [[1, '1 s'], [5, '5 s'], [15, '15 s'], [60, '1 min'], [300, '5 min'], [1200, '20 min'], [3600, '1 h'], [10800, '3 h']];
 export const curvePoints = (c?: number[]): [number, number][] => (c ?? []).flatMap((w, i) => (w > 0 ? [[DURATIONS[i], w] as [number, number]] : []));
 
-export function ActivityPage({ id, newFtp, onBack }: { id: string; newFtp?: RideResult['newFtp']; onBack(): void }) {
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+export function ActivityPage({ id, newFtp, onBack, onGarage }: { id: string; newFtp?: RideResult['newFtp']; onBack(): void; onGarage(): void }) {
   const data = useLive(async () => { const [a, s] = await Promise.all([db.activities.get(id), db.streams.get(id)]); return { a, s }; }, [id]);
   const others = useLive(() => db.activities.orderBy('start').toArray()) ?? [];
   if (!data) return <main className="page" />;
   if (!data.a || !data.s) return <main className="page"><button className="link" onClick={onBack}>Back to history</button><p>This ride is no longer here.</p></main>;
-  return <Loaded a={data.a} s={data.s} others={others} newFtp={newFtp} onBack={onBack} />;
+  return <Loaded a={data.a} s={data.s} others={others} newFtp={newFtp} onBack={onBack} onGarage={onGarage} />;
 }
 
-function Loaded({ a, s, others, newFtp, onBack }: { a: Activity; s: Streams; others: Activity[]; newFtp?: RideResult['newFtp']; onBack(): void }) {
+function Loaded({ a, s, others, newFtp, onBack, onGarage }: { a: Activity; s: Streams; others: Activity[]; newFtp?: RideResult['newFtp']; onBack(): void; onGarage(): void }) {
   const cfg = useStore(settings);
   const [sel, setSel] = useState<[number, number] | null>(null);
   const [blur, setBlur] = useState(5);
@@ -70,6 +72,11 @@ function Loaded({ a, s, others, newFtp, onBack }: { a: Activity; s: Streams; oth
       <p className="quiet">{day(a.start)}, {a.indoor ? 'indoor' : 'outdoor'}, from {a.source}</p>
       {err && <p className="problem" role="alert">{err}</p>}
 
+      {a.game && (
+        <section className="callout"><h2>{int(a.game.points)} points{a.game.finished ? '' : ', ended early'}</h2>
+          <p>{plural(a.game.escapes, 'escape')}, {plural(a.game.busts, 'bust')}, {plural(a.game.hardRoads, 'hard road')} and {plural(a.game.coins, 'coin')}.{a.game.bestSprint > 0 && ` Best sprint ${a.game.bestSprint} W.`}</p>
+          <div className="row"><button className="primary" onClick={onGarage}>Open the garage</button></div></section>
+      )}
       {newFtp && !ftpDone && (
         <section className="callout"><h2>Your test puts FTP at {newFtp.watts} W</h2><p>That is {newFtp.how}. You are set to {cfg.ftp[cfg.ftp.length - 1].watts} W now.</p>
           <div className="row"><button className="primary" onClick={() => { setFtp(newFtp.watts, localDate(a.start)); setFtpDone(true); }}>Use {newFtp.watts} W</button><button onClick={() => setFtpDone(true)}>Keep my current FTP</button></div></section>
@@ -104,7 +111,7 @@ function Loaded({ a, s, others, newFtp, onBack }: { a: Activity; s: Streams; oth
       </section>
 
       {laps.length > 0 && (
-        <section><h2>Workout, planned and ridden</h2><div className="scroll"><table className="data"><thead><tr><th>Step</th><th>Time</th><th>Target</th><th>Ridden</th><th>Result</th></tr></thead>
+        <section><h2>{a.game ? 'You against the cops' : 'Workout, planned and ridden'}</h2><div className="scroll"><table className="data"><thead><tr><th>{a.game ? 'Chase' : 'Step'}</th><th>Time</th><th>{a.game ? 'Cops' : 'Target'}</th><th>{a.game ? 'You' : 'Ridden'}</th><th>Result</th></tr></thead>
           <tbody>{laps.map((l, i) => <tr key={i} onClick={() => setSel([l.start, l.start + l.secs])}><td>{l.label ?? `Step ${i + 1}`}</td><td>{clock(l.secs)}</td><td>{l.target} W</td><td>{int(l.actual)} W</td><td>{l.verdict === 'on target' ? 'On target' : `${Math.abs(Math.round((l.ratio - 1) * 100))}% ${l.verdict}`}</td></tr>)}</tbody></table></div></section>
       )}
       {intervals.length > 0 && (

@@ -3,7 +3,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { fbm, hash } from './noise';
-import type { Route } from './route';
+import type { Fork, Route } from './route';
 
 export const TILE = 240;
 export const ROAD_HALF = 3.6;
@@ -139,6 +139,7 @@ export function placeProps(ground: Ground, tx: number, tz: number): Prop[] {
       if (a < 0.3) continue;
       const off = side * (6.9 + b * b * 13);
       const x = p.x + Math.cos(p.heading) * off; const z = p.z - Math.sin(p.heading) * off;
+      if (ground.route.forks.length && ground.route.nearest(x, z)!.dist < 6.3) continue; // on the other road
       const y = ground.height(x, z);
       if (theme.snowAbove && y > theme.snowAbove - 60) continue;
       out.push({ kind: 'tuft', x, y: y - 0.05, z, s: 0.6 + a * 0.8, r: b * 6, tint: 0.8 + a * 0.35 });
@@ -147,7 +148,7 @@ export function placeProps(ground: Ground, tx: number, tz: number): Prop[] {
   return out;
 }
 
-const tinted = (g: BufferGeometry, hex: string, l: Light) => { const c = new Color(hex); return bake(g, (_x, _y, _z, _n, o) => o.copy(c), l.sun, l.light, l.shade); };
+export const tinted = (g: BufferGeometry, hex: string, l: Light) => { const c = new Color(hex); return bake(g, (_x, _y, _z, _n, o) => o.copy(c), l.sun, l.light, l.shade); };
 export function propGeometry(kind: PropKind, l: Light): BufferGeometry {
   const parts: BufferGeometry[] = [];
   if (kind === 'pine') {
@@ -178,31 +179,48 @@ export function propGeometry(kind: PropKind, l: Light): BufferGeometry {
 export function buildRoad(route: Route, from: number, to: number, l: Light): BufferGeometry {
   const pos: number[] = [];
   const colours: string[] = [];
+  let on: Fork | null = null;
   const at = (d: number, off: number, y: number): [number, number, number] => {
-    const p = route.at(d);
-    return [p.x + Math.cos(p.heading) * off, route.height(d) + y, p.z - Math.sin(p.heading) * off];
+    const p = route.at(d, on);
+    return [p.x + Math.cos(p.heading) * off, route.height(d, on) + y, p.z - Math.sin(p.heading) * off];
   };
   const strip = (d0: number, d1: number, a: number, b: number, ya: number, yb: number, c: string) => {
     const p = at(d0, a, ya); const q = at(d0, b, yb); const r = at(d1, a, ya); const s = at(d1, b, yb);
     pos.push(...p, ...q, ...r, ...q, ...s, ...r);
     colours.push(c, c);
   };
-  for (let d = from; d < to; d += 5) {
-    const e = Math.min(to, d + 5);
-    strip(d, e, 6.4, ROAD_HALF, -0.75, 0, '#a59c82');
-    strip(d, e, -ROAD_HALF, -6.4, 0, -0.75, '#a59c82');
-    strip(d, e, ROAD_HALF, -ROAD_HALF, 0, 0, '#62676d');
-    strip(d, e, ROAD_HALF - 0.2, ROAD_HALF - 0.34, 0.015, 0.015, '#f2f2ec');
-    strip(d, e, -ROAD_HALF + 0.34, -ROAD_HALF + 0.2, 0.015, 0.015, '#f2f2ec');
-    if (Math.round(d / 5) % 3 === 0) strip(d, d + 4, 0.07, -0.07, 0.015, 0.015, '#f2f2ec');
+  // Positive offsets are left of centre. Where two roads overlap, the lines between them are left out.
+  const lay = (a: number, b: number, noLeft: (d: number) => boolean, noRight: (d: number) => boolean, y = 0) => { for (let d = a; d < b; d += 5) {
+    const e = Math.min(b, d + 5);
+    if (!noLeft(d)) strip(d, e, 6.4, ROAD_HALF, -0.75, 0, '#a59c82');
+    if (!noRight(d)) strip(d, e, -ROAD_HALF, -6.4, 0, -0.75, '#a59c82');
+    strip(d, e, ROAD_HALF, -ROAD_HALF, y, y, '#62676d');
+    if (!noLeft(d)) strip(d, e, ROAD_HALF - 0.2, ROAD_HALF - 0.34, 0.015, 0.015, '#f2f2ec');
+    if (!noRight(d)) strip(d, e, -ROAD_HALF + 0.34, -ROAD_HALF + 0.2, 0.015, 0.015, '#f2f2ec');
+    if (Math.round(d / 5) % 3 === 0 && (!y || !(noLeft(d) || noRight(d)))) strip(d, d + 4, 0.07, -0.07, 0.015, 0.015, '#f2f2ec');
+  } };
+  const lap = Math.floor(from / route.length) * route.length;
+  const forks = route.forks.flatMap((f) => [0, route.length].map((k) => ({ f, a: Math.max(from, lap + k + f.from), b: Math.min(to, lap + k + f.to) }))).filter((x) => x.b > x.a);
+  const shared = (d: number, f: Fork) => route.along01(d + 2, f) >= 0 && route.gap(d + 2, f) < ROAD_HALF * 2;
+  const near = (side: number) => (d: number) => forks.some(({ f }) => f.side === side && shared(d, f));
+  lay(from, to, near(-1), near(1));
+  for (const { f, a, b } of forks) {
+    on = f;
+    const inner = (d: number) => shared(d, f);
+    // The fork's surface sits a touch lower until it is clear of the main road, so the two never flicker.
+    lay(a, b, f.side === 1 ? inner : () => false, f.side === -1 ? inner : () => false, -0.012);
   }
+  on = null;
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   const c = new Color();
   let face = 0;
   bake(g, (_x, _y, _z, _n, o) => { o.copy(c.set(colours[Math.floor(face++)])); }, l.sun, l.light, l.shade);
   const posts: BufferGeometry[] = [];
-  for (let d = Math.ceil(from / 50) * 50; d < to; d += 50) for (const side of [5.2, -5.2]) {
+  const clear = (d: number, side: number) => { const [x, , z] = at(d, side, 0); const c = route.at(d, on ? null : route.forks.find((f) => route.along01(d, f) >= 0)); return Math.hypot(x - c.x, z - c.z) > ROAD_HALF + 0.8; };
+  for (const { a, b, f } of [{ a: from, b: to, f: null }, ...forks]) for (let d = Math.ceil(a / 50) * 50; d < b; d += 50) for (const side of [5.2, -5.2]) {
+    on = f;
+    if (!clear(d, side)) continue;
     const [x, y, z] = at(d, side, -0.4);
     posts.push(tinted(new BoxGeometry(0.12, 1.1, 0.12).translate(x, y + 0.55, z), '#f6f6f2', l));
     posts.push(tinted(new BoxGeometry(0.13, 0.16, 0.13).translate(x, y + 0.92, z), '#c8443a', l));

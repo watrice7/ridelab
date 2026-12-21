@@ -42,7 +42,8 @@ export function Settings() {
       <section><h2>Riding</h2>
         <label className="slide">How much of a hill you feel <output>{Math.round(s.hillFeel * 100)}%</output><input id="hill" type="range" min={0} max={1} step={0.05} value={s.hillFeel} onChange={(e) => settings.set({ hillFeel: +e.target.value })} /></label>
         <p className="quiet">At 50%, a 10% climb feels like 5% on the pedals. Your speed on the hill is the same either way.</p>
-        <label className="check"><input id="battery" type="checkbox" checked={s.battery} onChange={(e) => settings.set({ battery: e.target.checked })} />Save battery: draw the world at 30 frames a second</label></section>
+        <label className="check"><input id="battery" type="checkbox" checked={s.battery} onChange={(e) => settings.set({ battery: e.target.checked })} />Save battery: draw the world at 30 frames a second</label>
+        <label className="check"><input id="sound" type="checkbox" checked={s.sound} onChange={(e) => settings.set({ sound: e.target.checked })} />Play sounds in Getaway</label></section>
       <section><h2>Backup</h2><p>One file with every ride, workout and setting. Deleting the app deletes your rides, so save a backup somewhere else now and then, and before removing the app.</p>
         <div className="row">
           <button className="primary" disabled={busy} onClick={() => run(async () => { const b = await makeBackup(settings.get(), (d, t) => setMsg(`Packing ride ${d} of ${t}`)); await shareFile(`ridelab-backup-${fileStamp(Date.now())}.zip`, b); return 'Backup ready.'; })}>Make a backup</button>

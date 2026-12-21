@@ -25,8 +25,12 @@ export interface Summary {
   curve?: number[]; curve1000?: number[]; curve2000?: number[]; // watts at DURATIONS, 0 = not reached
 }
 export interface Lap { start: number; secs: number; label?: string; target?: number }
+export interface GameResult {
+  points: number; mins: number; level: string; finished: boolean;
+  escapes: number; busts: number; coins: number; hardRoads: number; bestSprint: number;
+}
 export interface Activity {
   id: string; start: number; name: string; source: string; indoor: boolean;
   secs: number; elapsed: number; distance: number; ascent: number;
-  workoutId?: string; routeId?: string; laps?: Lap[]; summary: Summary;
+  workoutId?: string; routeId?: string; laps?: Lap[]; summary: Summary; game?: GameResult;
 }

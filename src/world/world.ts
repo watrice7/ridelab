@@ -5,10 +5,14 @@ import {
 } from 'three';
 import { hash } from './noise';
 import { Rider } from './rider';
+import { GameProps, REAR, type GameView } from './gameProps';
 import type { Route } from './route';
 import { bake, buildArch, buildRoad, buildTile, Ground, placeProps, propGeometry, TILE, type Light, type Prop, type PropKind } from './scenery';
 
-export interface WorldState { distance: number; speed: number; cadence: number; power: number }
+export interface WorldState { distance: number; speed: number; cadence: number; power: number; game?: GameView }
+/** Where to draw the rear camera, in CSS pixels from the top left of the canvas. */
+export interface Rect { x: number; y: number; w: number; h: number }
+export interface Look { frame: string; trim: string; deep?: boolean }
 export type Quality = 'auto' | 'battery';
 export type View = 'chase' | 'close' | 'side' | 'front';
 export const VIEWS: View[] = ['chase', 'close', 'side', 'front'];
@@ -24,7 +28,14 @@ interface Tile { mesh: Mesh; fine: boolean; tx: number; tz: number; props?: Prop
 export class World {
   view: View = 'chase';
   quality: Quality = 'auto';
-  readonly rider = new Rider();
+  /** Set to show what is behind the rider. */
+  rear: Rect | null = null;
+  readonly rider: Rider;
+  private props?: GameProps;
+  private rearCamera = new PerspectiveCamera(50, 2, 0.5, 340);
+  private size = { w: 1, h: 1 };
+  private drawn = { calls: 0, triangles: 0 };
+  private side = 1.7;
   private renderer: WebGLRenderer;
   private scene = new Scene();
   private camera = new PerspectiveCamera(58, 1, 0.3, 2600);
@@ -50,7 +61,8 @@ export class World {
   private skip = false;
   private time = 0;
 
-  constructor(canvas: HTMLCanvasElement, readonly route: Route) {
+  constructor(canvas: HTMLCanvasElement, readonly route: Route, look?: Look) {
+    this.rider = new Rider(look);
     const th = route.def.theme;
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.maxRatio = Math.min(2, window.devicePixelRatio || 1);
@@ -101,6 +113,7 @@ export class World {
       cc.setXYZ(i, mix.r, mix.g, mix.b);
     }
     this.clouds = new InstancedMesh(puff, new MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.9 }), 60);
+    if (route.forks.length) (this.clouds.material as MeshBasicMaterial).color.set('#f3b7a0');
     this.clouds.frustumCulled = false;
     const m = new Matrix4();
     for (let i = 0; i < 60; i++) {
@@ -112,6 +125,8 @@ export class World {
       this.clouds.setMatrixAt(i, m);
     }
     this.scene.add(this.clouds, this.rider.group, new Mesh(buildArch(route, this.light), this.mat));
+    this.rearCamera.layers.set(REAR);
+    if (route.forks.length) this.props = new GameProps(this.scene, route, this.light, this.mat);
   }
 
   /** Two rings of distant hills that travel with the camera. */
@@ -141,6 +156,7 @@ export class World {
   resize(w: number, h: number) {
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
+    this.size = { w, h };
     this.camera.aspect = w / h;
     this.camera.fov = w > h ? 56 : 70;
     this.camera.updateProjectionMatrix();
@@ -148,22 +164,26 @@ export class World {
 
   update(s: WorldState, dt: number) {
     this.time += dt;
-    const p = this.route.at(s.distance);
-    const y = this.route.height(s.distance);
-    const ahead = this.route.at(s.distance + 12);
+    const on = s.game?.on ?? null;
+    const p = this.route.at(s.distance, on);
+    const y = this.route.height(s.distance, on);
+    const ahead = this.route.at(s.distance + 12, on);
     let turn = ahead.heading - p.heading;
     turn = Math.atan2(Math.sin(turn), Math.cos(turn)) / 12;
     const side = { x: -Math.cos(p.heading), z: Math.sin(p.heading) };
     const g = this.rider.group;
-    g.position.set(p.x + side.x * 1.7, y, p.z + side.z * 1.7);
-    g.rotation.set(-Math.atan(this.route.grade(s.distance) / 100), p.heading, 0, 'YXZ');
+    const was = this.side;
+    this.side = s.game ? this.side + (s.game.x - this.side) * Math.min(1, dt * 10) : 1.7;
+    if (dt > 0) turn -= ((this.side - was) / dt) * 0.004;
+    g.position.set(p.x + side.x * this.side, y, p.z + side.z * this.side);
+    g.rotation.set(-Math.atan(this.route.grade(s.distance, on) / 100), p.heading, 0, 'YXZ');
     this.rider.update(dt, s.speed, s.cadence, s.power, turn);
 
     const f = { x: Math.sin(p.heading), z: Math.cos(p.heading) };
     const put = (back: number, up: number, out: number, lookAhead: number, lookUp: number): [Vector3, Vector3] => {
-      const h = Math.max(this.route.height(s.distance - back), y - 1);
+      const h = Math.max(this.route.height(s.distance - back, on), y - 1);
       return [new Vector3(g.position.x - f.x * back + side.x * out, h + up, g.position.z - f.z * back + side.z * out),
-        new Vector3(g.position.x + f.x * lookAhead, this.route.height(s.distance + lookAhead) + lookUp, g.position.z + f.z * lookAhead)];
+        new Vector3(g.position.x + f.x * lookAhead, this.route.height(s.distance + lookAhead, on) + lookUp, g.position.z + f.z * lookAhead)];
     };
     const [eye, look] = this.view === 'chase' ? put(5.6, 2.35, -0.9, 9, 1.0)
       : this.view === 'close' ? put(2.7, 1.75, -0.55, 8, 1.1)
@@ -176,6 +196,15 @@ export class World {
     this.camera.position.copy(this.eye);
     this.camera.lookAt(this.look);
 
+    if (this.props && s.game) {
+      this.props.update(s.game, s.distance, this.time);
+      this.rearCamera.position.set(p.x, y + 1.9, p.z);
+      // Zoomed so the cops are easy to see far off and fill the view when they are close.
+      const far = 12 + Math.max(0, s.game.cops?.gap ?? 60);
+      this.rearCamera.fov = (2 * Math.atan((3.4 + far * 0.075) / 2 / far) * 180) / Math.PI;
+      const b = this.route.at(s.distance - far, on);
+      this.rearCamera.lookAt(b.x, this.route.height(s.distance - far, on) + 1.1, b.z);
+    }
     this.stream(s.distance, g.position.x, g.position.z, this.placed ? 1 : Infinity);
     this.placed = true;
     this.sky.position.copy(this.eye);
@@ -189,12 +218,13 @@ export class World {
 
   /** Add and drop scenery around the rider, at most `budget` ground tiles per frame. */
   private stream(d: number, x: number, z: number, budget: number) {
-    const first = Math.floor((d - 60) / ROAD_CHUNK);
+    const first = Math.floor((d - (this.props ? 260 : 60)) / ROAD_CHUNK);
     const last = Math.floor((d + VIEW_M) / ROAD_CHUNK);
     for (const [i, m] of this.roads) if (i < first || i > last) { this.scene.remove(m); m.geometry.dispose(); this.roads.delete(i); }
     for (let i = first; i <= last; i++) if (!this.roads.has(i)) {
       const end = (i + 1) * ROAD_CHUNK;
       const m = new Mesh(buildRoad(this.route, i * ROAD_CHUNK, end, this.light), this.mat);
+      m.layers.enable(REAR);
       this.roads.set(i, m);
       this.scene.add(m);
       if (budget !== Infinity) break;
@@ -227,6 +257,7 @@ export class World {
     if (!mesh || old!.fine !== fine) {
       if (mesh) { this.scene.remove(mesh); mesh.geometry.dispose(); }
       mesh = new Mesh(buildTile(this.ground, tx, tz, fine ? 30 : 10, this.light), this.mat);
+      mesh.layers.enable(REAR);
       this.scene.add(mesh);
     }
     let props = old?.props;
@@ -241,7 +272,8 @@ export class World {
     const near = [...this.tiles.values()].filter((t) => t.props)
       .sort((a, b) => Math.hypot((a.tx + 0.5) * TILE - x, (a.tz + 0.5) * TILE - z) - Math.hypot((b.tx + 0.5) * TILE - x, (b.tz + 0.5) * TILE - z));
     for (const t of near) for (const p of t.props!) {
-      if (n[p.kind] >= MAX[p.kind]) continue;
+      // Nearest first, so in the game it is only the farthest trees that make way for the rear camera.
+      if (n[p.kind] >= MAX[p.kind] * (this.props ? 0.55 : 1)) continue;
       m.compose(new Vector3(p.x, p.y, p.z), q.setFromAxisAngle(up, p.r), new Vector3(p.s, p.s, p.s));
       this.pools[p.kind].setMatrixAt(n[p.kind], m);
       this.pools[p.kind].setColorAt(n[p.kind], c.setScalar(p.tint));
@@ -262,8 +294,29 @@ export class World {
       if (this.skip) return false;
     }
     this.renderer.render(this.scene, this.camera);
+    const { calls, triangles } = this.renderer.info.render;
+    this.drawn = { calls, triangles };
+    if (this.rear && this.props) this.renderRear(this.rear);
     this.tune(frameMs);
     return true;
+  }
+
+  /** A small second view with only the road, the ground and the cops in it, and fog close in. */
+  private renderRear(r: Rect) {
+    const gl = this.renderer;
+    const fog = this.scene.fog as Fog;
+    const y = this.size.h - r.y - r.h;
+    this.rearCamera.aspect = r.w / r.h;
+    this.rearCamera.updateProjectionMatrix();
+    gl.setViewport(r.x, y, r.w, r.h); gl.setScissor(r.x, y, r.w, r.h); gl.setScissorTest(true);
+    gl.setClearColor(fog.color); gl.clear(true, true, false);
+    fog.near = 90; fog.far = 330;
+    gl.autoClear = false;
+    gl.render(this.scene, this.rearCamera);
+    gl.autoClear = true;
+    fog.near = 220; fog.far = VIEW_M;
+    gl.setScissorTest(false); gl.setViewport(0, 0, this.size.w, this.size.h);
+    this.drawn.calls += gl.info.render.calls; this.drawn.triangles += gl.info.render.triangles;
   }
 
   /** Give up sharpness before smoothness: resolution drops when frames run late and returns when they don't. */
@@ -280,11 +333,11 @@ export class World {
   private setRatio(r: number) { this.ratio = r; this.renderer.setPixelRatio(r); }
 
   stats() {
-    const i = this.renderer.info.render;
-    return { calls: i.calls, triangles: i.triangles, ratio: this.ratio, frameMs: this.frameMs, tiles: this.tiles.size, geometries: this.renderer.info.memory.geometries };
+    return { ...this.drawn, ratio: this.ratio, frameMs: this.frameMs, tiles: this.tiles.size, geometries: this.renderer.info.memory.geometries };
   }
 
   dispose() {
+    this.props?.dispose();
     this.scene.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); for (const m of [o.material].flat()) m.dispose(); } if (o instanceof InstancedMesh) o.dispose(); });
     this.renderer.dispose();
   }

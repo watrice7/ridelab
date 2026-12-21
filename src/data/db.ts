@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable, type Table } from 'dexie';
 import { summarize } from '../analysis/metrics';
-import type { Activity, Athlete, Lap, Streams } from '../analysis/types';
+import type { Activity, Athlete, GameResult, Lap, Streams } from '../analysis/types';
 import type { Workout } from '../engine/workout';
 
 export type StreamsRow = Streams & { id: string };
@@ -11,7 +11,7 @@ export interface LiveSample {
 }
 export interface LiveMeta {
   id: string; start: number; name: string; routeId: string; workoutId?: string;
-  laps: Lap[]; pauses: [number, number][]; updated: number;
+  laps: Lap[]; pauses: [number, number][]; updated: number; game?: GameResult;
 }
 
 class RideDb extends Dexie {

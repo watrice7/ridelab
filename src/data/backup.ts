@@ -1,10 +1,11 @@
 import { zipSync, Zip, ZipPassThrough, strToU8 } from 'fflate';
 import { CHANNELS, type Activity, type Streams } from '../analysis/types';
 import type { Workout } from '../engine/workout';
+import { garage } from '../game/garage';
 import { db, saveRide } from './db';
 import { openZip } from './zip';
 
-interface Index { format: 'ridelab-backup'; version: 1; settings: unknown; workouts: Workout[]; activities: Activity[] }
+interface Index { format: 'ridelab-backup'; version: 1; settings: unknown; workouts: Workout[]; activities: Activity[]; garage?: ReturnType<typeof garage.get> }
 
 function pack(s: Streams): Uint8Array {
   const has = CHANNELS.filter((c) => s[c]);
@@ -30,7 +31,7 @@ export async function makeBackup(settings: unknown, onProgress?: (d: number, t: 
   const zip = new Zip((err, chunk) => { if (err) failed = err; else parts.push(chunk as BlobPart); });
   const add = (name: string, data: Uint8Array) => { const f = new ZipPassThrough(name); zip.add(f); f.push(data, true); };
   const activities = await db.activities.orderBy('start').toArray();
-  const index: Index = { format: 'ridelab-backup', version: 1, settings, workouts: await db.workouts.toArray(), activities };
+  const index: Index = { format: 'ridelab-backup', version: 1, settings, workouts: await db.workouts.toArray(), activities, garage: garage.get() };
   add('ridelab.json', strToU8(JSON.stringify(index)));
   for (let i = 0; i < activities.length; i++) {
     const s = await db.streams.get(activities[i].id);
@@ -50,6 +51,8 @@ export async function restoreBackup(blob: Blob, onProgress?: (d: number, t: numb
   const index = JSON.parse(new TextDecoder().decode(await idx.read())) as Index;
   if (index.format !== 'ridelab-backup' || index.version !== 1) throw new Error('This backup is from a newer version of RideLab');
   await db.workouts.bulkPut(index.workouts);
+  // Keep whichever garage has more in it, so an old backup never takes bikes away.
+  if (index.garage && index.garage.earned > garage.get().earned) garage.set(index.garage);
   let rides = 0;
   for (const a of index.activities) {
     const e = entries.get(`rides/${a.id}`);

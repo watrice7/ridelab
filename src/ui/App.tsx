@@ -6,12 +6,14 @@ import { writeFit } from '../data/fitWrite';
 import { findWorkout } from '../engine/library';
 import { discardLive, recoverRide, type RideResult } from '../engine/ride';
 import type { Workout } from '../engine/workout';
+import { payIn } from '../game/garage';
 import { settings, setFtp } from '../settings';
 import { useStore } from '../store';
 import type { Route } from '../world/route';
 import { ActivityPage } from './ActivityPage';
 import { Devices } from './Devices';
 import { clock } from './format';
+import { Garage } from './Garage';
 import { History } from './History';
 import { toTop } from './hooks';
 import { Icon } from './Icon';
@@ -40,6 +42,7 @@ export function App() {
   const go = useCallback((t: string) => { setOpen(null); setTab(t); toTop(); }, []);
   const store = useCallback(async (r: RideResult) => {
     await saveRide(r.activity, r.streams);
+    payIn(r.activity);
     await discardLive(r.activity.id);
     setOpen({ id: r.activity.id, newFtp: r.newFtp });
     setTab('history'); setRiding(null); setWorkout(undefined); toTop();
@@ -51,7 +54,7 @@ export function App() {
   if (riding) return <RideScreen route={riding} workout={workout} onDone={done} onLeave={leave} />;
   return (
     <div className="app">
-      <nav aria-label="Main">{TABS.map(([id, name]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}><Icon name={id} /><span>{name}</span></button>)}</nav>
+      <nav aria-label="Main">{TABS.map(([id, name]) => <button key={id} aria-current={tab === id || (tab === 'garage' && id === 'ride') ? 'page' : undefined} onClick={() => go(id)}><Icon name={id} /><span>{name}</span></button>)}</nav>
       <div className="body">
         {error && <div className="banner problem" role="alert"><p>{error}</p><button onClick={() => setError('')}>Close</button></div>}
         {lost && (
@@ -59,9 +62,9 @@ export function App() {
             <div className="row"><button className="primary" onClick={async () => { const m = lost; setLost(null); try { const w = m.workoutId ? findWorkout(m.workoutId) ?? await db.workouts.get(m.workoutId) : undefined; await store(await recoverRide(m, w)); } catch (e) { setError(`The ride could not be recovered: ${(e as Error).message}`); } }}>Save it</button>
               <button onClick={() => { void discardLive(lost.id); setLost(null); }}>Discard</button></div></div>
         )}
-        {!cfg.setUp ? <Welcome /> : open ? <ActivityPage key={open.id} id={open.id} newFtp={open.newFtp} onBack={() => go('history')} />
+        {!cfg.setUp ? <Welcome /> : open ? <ActivityPage key={open.id} id={open.id} newFtp={open.newFtp} onBack={() => go('history')} onGarage={() => go('garage')} />
           : tab === 'ride' ? <RideHome workout={workout} onClearWorkout={() => setWorkout(undefined)} onStart={setRiding} go={go} />
-            : tab === 'workouts' ? <Workouts onRide={(w) => { setWorkout(w); go('ride'); }} />
+            : tab === 'garage' ? <Garage onBack={() => go('ride')} /> : tab === 'workouts' ? <Workouts onRide={(w) => { setWorkout(w); go('ride'); }} />
               : tab === 'history' ? <History open={(id) => { setOpen({ id }); toTop(); }} />
                 : tab === 'trends' ? <Trends open={(id) => { setOpen({ id }); toTop(); }} />
                   : tab === 'devices' ? <Devices /> : <Settings />}

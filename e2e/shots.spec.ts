@@ -56,3 +56,21 @@ for (const size of ['ipad', 'phone', 'wide'] as const) {
     await go(page, 'Settings'); await snap(page, `${size}-settings`);
   });
 }
+
+for (const size of ['ipad', 'phone', 'wide'] as const) {
+  test(`getaway ${size}`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('ridelab.garage', JSON.stringify({ points: 6200, earned: 24_000, best: 5400, owned: ['runabout', 'goat', 'dart'], bike: 'dart', paid: [] })));
+    await setup(page, size, size === 'phone');
+    await page.evaluate(() => window.ridelabDevices.setSimulated(true));
+    await page.getByRole('radio', { name: 'Getaway' }).click();
+    await snap(page, `${size}-game-home`);
+    await page.getByRole('button', { name: /^Garage/ }).click(); await snap(page, `${size}-garage`);
+    await page.getByRole('button', { name: 'Back to ride' }).click();
+    await page.getByRole('button', { name: 'Start the getaway' }).click();
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => { const r = window.ridelabRide; const g = r.game; g.lane = -1; while ((g.state(r.store.get().distance).fork?.in ?? 999) > 130) r.step(0.5); });
+    await page.waitForTimeout(2500); await snap(page, `${size}-game-fork`);
+    await page.evaluate(() => { const r = window.ridelabRide; while (!r.game.chasing) r.step(0.5); r.game.gap = 16; });
+    await page.waitForTimeout(3500); await snap(page, `${size}-game-chase`);
+  });
+}

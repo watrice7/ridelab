@@ -26,9 +26,9 @@ export class Rider {
   private angle = 0;
   private roll = 0;
 
-  constructor() {
+  constructor(look: { frame: string; trim: string; deep?: boolean } = { frame: '#f5c400', trim: '#23292e' }) {
     const mat = (c: string) => new MeshLambertMaterial({ color: c, flatShading: true });
-    const frame = mat('#f5c400'); const dark = mat('#23292e'); const kit = mat('#e9ecef'); const trim = mat('#d6402f');
+    const frame = mat(look.frame); const rims = mat(look.trim); const dark = mat('#23292e'); const kit = mat('#e9ecef'); const trim = mat('#d6402f');
     const skin = mat('#c68e6b'); const metal = mat('#a9b2b8');
     this.group.add(this.lean);
 
@@ -47,6 +47,7 @@ export class Rider {
       const tyre = new Mesh(new TorusGeometry(0.325, 0.016, 5, 22).rotateY(Math.PI / 2), dark);
       const spokes = add(Array.from({ length: 8 }, (_, i) => tube(v(0, 0, 0), v(0, Math.cos((i * Math.PI) / 4) * 0.31, Math.sin((i * Math.PI) / 4) * 0.31), 0.004)), metal, w);
       w.add(tyre, spokes);
+      if (look.deep) w.add(new Mesh(new TorusGeometry(0.285, 0.03, 4, 22).rotateY(Math.PI / 2).scale(0.5, 1, 1), rims));
       this.wheels.push(w);
       this.lean.add(w);
     }

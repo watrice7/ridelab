@@ -3,6 +3,7 @@
 A solo indoor cycling app for iPad and iPhone. It drives a Wahoo KICKR CORE, shifts with a Zwift Click v2, reads any Bluetooth heart rate strap, and puts most of its effort into analysis.
 
 - **Ride** three generated 3D routes with 24 virtual gears, or let a workout set the resistance.
+- **Play Getaway**, a game where the cops chase you at a pace set from your own FTP. Steer for coins, take hard roads for double points and buy faster bikes.
 - **Train** with 12 built-in workouts, a ramp test, a 20-minute test, your own workouts and Zwift `.zwo` files.
 - **Analyse** every ride: load, intervals, zones, power curve, heart rate drift, W' balance, cadence and force, gear use. Trends cover fitness, fatigue, form, critical power and how much power you keep when tired.
 - **Import** your history from Strava, Garmin and Zwift. Rides that appear in more than one are kept once.
@@ -64,15 +65,28 @@ If something is wrong, open **Devices, Bluetooth log** and tap **Share** straigh
 
 Zwift locks the Click v2 to its own app, so it can go quiet elsewhere. Connect it in Zwift, use it for a few minutes, then close Zwift completely. People report that this lasts about a day. RideLab does not bypass the lock. The shift buttons on screen always work.
 
+## Getaway
+
+Choose **Getaway** on the Ride screen, then how long and how hard. After a warm-up, the cops come after you several times, with a recovery between chases and a cool-down at the end.
+
+- **Cops** ride at a share of your FTP on the same hills as you. The screen shows their watts. Last until the timer ends or get 150 m clear to escape. If they catch you, you lose the points in hand; stashed points are safe.
+- **They adapt.** Each escape makes them a little faster, and each bust a little slower.
+- **Hard roads** split off the main road and go over a hill. Be in the lane on that side when the road splits. Points count double until the bottom.
+- **Sprint zones** pay for watts above your FTP.
+- **Barriers** cost you some speed. One lane is always open.
+- **Bikes** are only faster inside the game. Speed and distance from Getaway rides include that help; power, load and heart rate are real.
+
+Afterwards the ride page compares you with the cops chase by chase, along with the usual analysis. Lower the difficulty if you have just come back to training, and stop if you feel unwell.
+
 ## Click buttons
 
-| Button | Free ride | Workout |
-| --- | --- | --- |
-| **+** | Harder gear | 2% harder |
-| **B** or **–** | Easier gear | 2% easier |
-| **Y** | Change camera | 5% harder |
-| **Z** | Pause | 5% easier |
-| **A** | Lap | Press twice to skip a step |
+| Button | Free ride | Getaway | Workout |
+| --- | --- | --- | --- |
+| **+** | Harder gear | Harder gear | 2% harder |
+| **B** or **–** | Easier gear | Easier gear | 2% easier |
+| **Y** | Change camera | Change camera | 5% harder |
+| **Z** | Pause | Move left | 5% easier |
+| **A** | Lap | Move right | Press twice to skip a step |
 
 Virtual gears work by changing the hill the trainer simulates, so on steep climbs the lightest and heaviest gears can reach the trainer's limit. The screen says when that happens.
 
@@ -99,7 +113,7 @@ Desktop Chrome works with real devices over Web Bluetooth. **Devices, Use preten
 | `SHOTS=folder npx playwright test shots` | Screenshots of every screen |
 | `npm run ios` | Build, copy into the iOS project and open Xcode |
 
-Code is split so each part can be tested alone: `src/ble` talks to devices, `src/engine` runs the ride, `src/world` draws it, `src/analysis` is pure maths, `src/data` stores and imports, `src/ui` is the screens.
+Code is split so each part can be tested alone: `src/ble` talks to devices, `src/engine` runs the ride, `src/game` holds the rules of Getaway, `src/world` draws it all, `src/analysis` is pure maths, `src/data` stores and imports, `src/ui` is the screens.
 
 The repository is public. `.gitignore` blocks ride files, zips and backups; keep them out.
 

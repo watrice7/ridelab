@@ -4,11 +4,14 @@ import { devices } from '../ble/devices';
 import { GEARS } from '../engine/gears';
 import { Ride, type RideResult, type RideState } from '../engine/ride';
 import { totalSecs, type Workout } from '../engine/workout';
+import { currentBike } from '../game/garage';
+import type { GamePlan, GameState } from '../game/game';
+import { GameSound } from '../game/sound';
 import { currentFtp, settings } from '../settings';
 import { useStore } from '../store';
 import type { Route } from '../world/route';
 import { VIEWS, type View } from '../world/world';
-import { clock, km } from './format';
+import { clock, int, km } from './format';
 import { Icon } from './Icon';
 import { Profile } from './RideHome';
 import { WorkoutShape } from './WorkoutShape';
@@ -20,7 +23,8 @@ function useDisplay(ride: Ride): RideState {
   return useSyncExternalStore(ride.store.subscribe, () => {
     const s = ride.store.get();
     const key = [s.phase, s.auto, s.elapsed | 0, (s.distance / 10) | 0, s.speed.toFixed(1), s.grade.toFixed(1), Math.round(s.power3), Math.round(s.cadence), s.hr,
-      s.gear, s.limited, s.target, Math.ceil(s.stepLeft), s.stepIndex, s.intensity, s.easing, s.workoutDone, s.toast?.at].join();
+      s.gear, s.limited, s.target, Math.ceil(s.stepLeft), s.stepIndex, s.intensity, s.easing, s.workoutDone, s.toast?.at,
+      ...(s.game ? [s.game.part, Math.ceil(s.game.left), Math.round(s.game.gap), Math.round(s.game.copWatts), s.game.loot, s.game.stash, s.game.lane, s.game.hard, s.game.fork && Math.round(s.game.fork.in / 10), s.game.trap && Math.round(s.game.trap.in / 10), s.game.trap?.inside] : [])].join();
     if (cache.current?.key !== key) cache.current = { key, s };
     return cache.current.s;
   });
@@ -34,11 +38,16 @@ export function RideScreen({ route, workout, onDone, onLeave }: { route: Route; 
   const cycleRef = useRef(cycle);
   const [ride, setRide] = useState<Ride | null>(null);
   useEffect(() => {
-    const r = new Ride(route, workout, () => cycleRef.current());
+    const { gameMins, gameLevel, sound } = settings.get();
+    const plan: GamePlan | undefined = route.forks.length && !workout ? { mins: gameMins, level: gameLevel } : undefined;
+    const r = new Ride(route, workout, () => cycleRef.current(), plan);
+    const noise = plan && sound ? new GameSound() : undefined;
+    if (noise) r.onGameEvent = (e) => noise.play(e);
+    const siren = noise && setInterval(() => { const s = r.store.get(); noise.chase(s.phase === 'riding' && s.game?.part === 'chase' ? s.game.gap : null); }, 400);
     setRide(r);
     (window as unknown as Record<string, unknown>).ridelabRide = r;
     KeepAwake.keepAwake().catch(() => {});
-    return () => { KeepAwake.allowSleep().catch(() => {}); if (r.store.get().phase !== 'finished') void r.finish(); };
+    return () => { clearInterval(siren); noise?.close(); KeepAwake.allowSleep().catch(() => {}); if (r.store.get().phase !== 'finished') void r.finish(); };
   }, [route, workout]);
   if (!ride) return <main className="riding" />;
   return <Hud key={ride.id} ride={ride} view={view} cycle={cycle} battery={cfg.battery} weight={cfg.weightKg} trainerLink={dev.slots.trainer.link} note={dev.slots.trainer.note} onDone={onDone} onLeave={onLeave} />;
@@ -58,7 +67,7 @@ function Hud({ ride, view, cycle, battery, weight, trainerLink, note, onDone, on
     const key = (e: KeyboardEvent) => {
       if (e.repeat && e.key === ' ') return;
       const map: Record<string, () => void> = {
-        ArrowUp: () => ride.shift(1), ArrowDown: () => ride.shift(-1), ' ': () => ride.togglePause(), v: cycle, l: () => ride.lap(),
+        ArrowLeft: () => ride.steer(-1), ArrowRight: () => ride.steer(1), ArrowUp: () => ride.shift(1), ArrowDown: () => ride.shift(-1), ' ': () => ride.togglePause(), v: cycle, l: () => ride.lap(),
         '+': () => ride.adjust(0.05), '=': () => ride.adjust(0.05), '-': () => ride.adjust(-0.05),
       };
       // Space always pauses, even just after a button was tapped. Enter still presses the focused button.
@@ -80,17 +89,23 @@ function Hud({ ride, view, cycle, battery, weight, trainerLink, note, onDone, on
   const [shown, setShown] = useState<string>();
   useEffect(() => { if (!s.toast) return; setShown(s.toast.text); const t = setTimeout(() => setShown(undefined), 3500); return () => clearTimeout(t); }, [s.toast]);
   const watts = Math.round(s.power3);
-  const off = erg && s.target ? watts / s.target : 1;
+  const g = s.game;
+  const pace = g?.part === 'chase' ? Math.round(g.copWatts) : null;
+  const off = pace ? watts / pace : erg && s.target ? watts / s.target : 1;
+  const rear = useRef<HTMLDivElement>(null);
+  const look = useMemo(() => (currentBike()), []);
   const paused = s.phase === 'paused';
 
   return (
     <main className="riding">
-      <div className="stage">
-        <WorldView route={route} view={view} quality={battery ? 'battery' : 'auto'} state={(now) => {
+      <div className={g ? 'stage game' : 'stage'}>
+        <WorldView route={route} view={view} quality={battery ? 'battery' : 'auto'} look={look} rear={rear} state={(now) => {
           const r = ride.store.get();
           const ahead = r.phase === 'riding' ? Math.min(0.3, (now - ride.steppedAt) / 1000) : 0;
-          return { distance: r.distance + r.speed * Math.max(0, ahead), speed: r.phase === 'riding' ? r.speed : 0, cadence: r.cadence, power: r.power3 };
+          const game = ride.game;
+          return { distance: r.distance + r.speed * Math.max(0, ahead), game: game && { x: game.x, on: game.on, items: game.items, trap: game.trap, cops: game.chasing ? { gap: game.gap, cars: Math.ceil(game.now!.stars / 2) } : null }, speed: r.phase === 'riding' ? r.speed : 0, cadence: r.cadence, power: r.power3 };
         }} />
+        {g && <GameHud g={g} rear={rear} steer={(by) => ride.steer(by)} />}
         {(step || s.workoutDone) && (
           <div className="now-step">
             {step ? <>
@@ -104,7 +119,7 @@ function Hud({ ride, view, cycle, battery, weight, trainerLink, note, onDone, on
         {trainerLink !== 'connected' && <p className="alert" role="alert">{trainerLink === 'none' ? 'No trainer connected. Pair one in Devices.' : 'Trainer disconnected. Reconnecting; your ride is safe.'}</p>}
         {trainerLink === 'connected' && note && <p className="alert" role="alert">{note}</p>}
         <div className="corner">
-          <button onClick={cycle} aria-label="Change camera"><Icon name="view" /></button>
+          {!g && <button onClick={cycle} aria-label="Change camera"><Icon name="view" /></button>}
           <button onClick={() => ride.togglePause()} aria-label={s.phase === 'riding' ? 'Pause' : 'Ride'}><Icon name={s.phase === 'riding' ? 'pause' : 'play'} /></button>
         </div>
         {(s.phase === 'ready' || paused) && !busy && (
@@ -126,7 +141,7 @@ function Hud({ ride, view, cycle, battery, weight, trainerLink, note, onDone, on
       <section className="dash">
         <div className="strip">{workout && runner ? <WorkoutShape workout={workout} height={44} at={s.workoutDone ? total : runner.elapsed} ftpLine /> : <Profile route={route} at={s.distance} height={44} />}</div>
         <div className="gauges">
-          <div className={`g main ${off < 0.93 ? 'under' : off > 1.07 ? 'over' : ''}`}><b data-testid="power">{watts}</b><span>watts{s.target !== null ? `, target ${s.target}` : `, ${(s.power3 / weight).toFixed(1)} W/kg`}</span></div>
+          <div className={`g main ${off < 0.93 ? 'under' : off > 1.07 ? 'over' : ''}`}><b data-testid="power">{watts}</b><span>watts{pace ? `, cops at ${pace}` : s.target !== null ? `, target ${s.target}` : `, ${(s.power3 / weight).toFixed(1)} W/kg`}</span></div>
           <div className="g"><b data-testid="cadence">{Math.round(s.cadence)}</b><span>rpm</span></div>
           <div className="g"><b data-testid="hr">{s.hr ?? '–'}</b><span>bpm</span></div>
           <div className="g"><b>{(s.speed * 3.6).toFixed(1)}</b><span>km/h, {s.grade.toFixed(1)}%<i> slope</i></span></div>
@@ -141,9 +156,40 @@ function Hud({ ride, view, cycle, battery, weight, trainerLink, note, onDone, on
           {step ? <>
             <button onClick={() => ride.extend(30)}>Add 30 s</button>
             <button onClick={() => ride.skip()}><Icon name="skip" size={18} />Skip step</button>
-          </> : <button onClick={() => ride.lap()} disabled={s.phase !== 'riding'}><Icon name="lap" size={18} />Lap{s.laps ? ` ${s.laps + 1}` : ''}</button>}
+          </> : g ? <button onClick={cycle}><Icon name="view" size={18} />Camera</button> : <button onClick={() => ride.lap()} disabled={s.phase !== 'riding'}><Icon name="lap" size={18} />Lap{s.laps ? ` ${s.laps + 1}` : ''}</button>}
         </div>
       </section>
     </main>
+  );
+}
+
+function GameHud({ g, rear, steer }: { g: GameState; rear: React.RefObject<HTMLDivElement | null>; steer(by: 1 | -1): void }) {
+  const chase = g.part === 'chase';
+  const where = (n: number) => `${Math.max(10, Math.round(n / 10) * 10)} m`;
+  const side = g.fork && (g.fork.side === 1 ? 'right' : 'left');
+  const ready = g.fork && g.lane === g.fork.side;
+  const tip = g.trap?.inside ? 'Sprint now, as hard as you can'
+    : g.fork ? (ready ? `Hard road in ${where(g.fork.in)}. You're in the lane` : `Hard road in ${where(g.fork.in)}. Move ${side} for double points`)
+      : g.trap ? `Sprint zone in ${where(g.trap.in)}` : null;
+  const headline = { warmup: 'Warm up', cruise: 'All clear', home: 'Heading for the hideout', done: 'You reached the hideout', chase: '' }[g.part];
+  const calm = { warmup: `Cops in ${clock(g.left)}. Steer to collect coins`, cruise: g.left < 3600 ? `Recover. ${clock(g.left)} left` : '', home: 'Spin easy to cool down', done: 'Keep riding, or pause to finish', chase: '' }[g.part];
+  return (
+    <>
+      {chase && <i className="heatglow" style={{ opacity: Math.max(0, Math.min(1, 1 - g.gap / 55)) }} />}
+      <div className="loot"><b data-testid="loot">{int(g.loot)}</b><span>in hand{g.hard ? ', earning double' : ''}</span><b className="stash" data-testid="stash">{int(g.stash)}</b><span>stashed</span></div>
+      <div className="gamebar">
+        {chase && <div className="rear" ref={rear} aria-hidden="true" />}
+        <div className={`status-line ${chase && g.gap < 25 ? 'close' : ''}`}>
+          {chase ? <>
+            <b data-testid="gap">{Math.max(0, Math.round(g.gap))} m</b>
+            <div><strong>{g.gap < 25 ? 'They are right behind you' : g.gap < 70 ? 'Keep above their pace' : 'You are pulling away'}</strong><span>{tip ?? `Hold on for ${clock(g.left)}, or get 150 m clear`}</span></div>
+          </> : <div><strong>{tip ?? headline}</strong><span>{tip ? headline : calm}</span></div>}
+        </div>
+      </div>
+      <div className="steer">
+        <button onClick={() => steer(-1)} disabled={g.lane === -1} aria-label="Move left"><Icon name="left" size={34} /></button>
+        <button onClick={() => steer(1)} disabled={g.lane === 1} aria-label="Move right"><Icon name="right" size={34} /></button>
+      </div>
+    </>
   );
 }

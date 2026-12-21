@@ -6,6 +6,7 @@ const P: Record<string, string> = {
   devices: 'M7 7l10 10-5 4V3l5 4L7 17',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',
   pause: 'M8 5v14M16 5v14', play: 'M8 5l11 7-11 7z', view: 'M4 8h12v9H4zM16 11l5-3v9l-5-3',
+  left: 'M14 5l-7 7 7 7', right: 'M10 5l7 7-7 7',
   back: 'M15 5l-7 7 7 7', more: 'M12 5v14M5 12h14', less: 'M5 12h14', skip: 'M6 5l9 7-9 7zM18 5v14', lap: 'M6 21V4h11l-2 4 2 4H6',
 };
 export const Icon = ({ name, size = 22 }: { name: string; size?: number }) => (

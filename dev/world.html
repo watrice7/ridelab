@@ -1,12 +1,23 @@
 <!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%}canvas{width:100%;height:100%;display:block}</style><canvas id="c"></canvas>
 <script type="module">
+// ?route=lake&d=800&view=chase   Add &game=1 for the game, with &hard=1, &gap=30, &cars=2, &x=-2.2
 import { World } from '/src/world/world.ts';
 import { getRoute } from '/src/world/route.ts';
+import { Game } from '/src/game/game.ts';
 const q = new URLSearchParams(location.search);
-const w = new World(document.getElementById('c'), getRoute(q.get('route')));
+const route = getRoute(q.get('route'), q.has('game'));
+const w = new World(document.getElementById('c'), route);
 w.view = q.get('view') || 'chase';
 w.resize(innerWidth, innerHeight);
-const s = { distance: +q.get('d'), speed: 9, cadence: 88, power: 230 };
+const d = +q.get('d');
+const s = { distance: d, speed: 9, cadence: 88, power: 230 };
+if (q.has('game')) {
+  const g = new Game(route, { mins: 45, level: 'normal' }, 240, 83, 3); g.part = 2; g.t = -1e6;
+  for (let k = 0; k < d; k += 5) g.step(0.1, k, { power: 100, speed: 9, distance: k + 5, grade: 0 });
+  const f = route.forks.find((x) => route.along01(d, x) >= 0);
+  s.game = { x: +(q.get('x') ?? 0), on: q.has('hard') ? f : null, items: g.items.map((i) => ({ ...i, gone: false })), trap: q.has('trap') ? { from: d + 40, to: d + 190 } : null, cops: q.has('gap') ? { gap: +q.get('gap'), cars: +(q.get('cars') ?? 1) } : null };
+  if (q.has('gap')) w.rear = { x: innerWidth / 2 - 160, y: 16, w: 320, h: 120 };
+}
 const t0 = performance.now(); w.update(s, 0.3); window.buildMs = performance.now() - t0;
 for (let i = 0; i < 12; i++) { s.distance += 0.3; w.update(s, 0.033); }
 w.render(16); window.stats = w.stats(); document.title = 'ready';

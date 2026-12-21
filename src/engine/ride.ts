@@ -5,6 +5,8 @@ import type { ClickButton } from '../ble/zwiftClick';
 import { db, type LiveMeta, type LiveSample } from '../data/db';
 import { settings } from '../settings';
 import { createStore } from '../store';
+import { currentBike } from '../game/garage';
+import { Game, type GameEvent, type GamePlan, type GameState } from '../game/game';
 import type { Route } from '../world/route';
 import { GEARS, RatioEstimator, START_GEAR, TRAINER_CRR, trainerGrade } from './gears';
 import { CW, stepSpeed, totalMass } from './physics';
@@ -16,7 +18,7 @@ export interface RideState {
   phase: Phase; auto: boolean; elapsed: number; distance: number; speed: number; grade: number; climbed: number;
   power: number; power3: number; cadence: number; hr: number | null; gear: number; limited: boolean;
   target: number | null; stepLeft: number; stepIndex: number; intensity: number; easing: boolean; workoutDone: boolean; laps: number;
-  toast?: { text: string; at: number };
+  toast?: { text: string; at: number }; game?: GameState;
 }
 export interface RideResult { activity: Activity; streams: Streams; newFtp?: { watts: number; how: string } }
 
@@ -29,6 +31,8 @@ const RATIO_KEY = 'ridelab.ratio';
 export class Ride {
   readonly store;
   readonly runner?: WorkoutRunner;
+  readonly game?: Game;
+  onGameEvent?: (e: GameEvent) => void;
   readonly id: string = crypto.randomUUID();
   /** Milliseconds (performance clock) of the last physics step, for smooth drawing between steps. */
   steppedAt = performance.now();
@@ -54,9 +58,16 @@ export class Ride {
   private writing?: Promise<void>;
   private dirty = false;
 
-  constructor(readonly route: Route, readonly workout?: Workout, private onView?: () => void) {
+  constructor(readonly route: Route, readonly workout?: Workout, private onView?: () => void, plan?: GamePlan) {
     const ftp = ftpOn(settings.get(), localDate(Date.now()));
     if (workout) this.runner = new WorkoutRunner(workout, ftp);
+    if (plan) {
+      const g = new Game(route, plan, ftp, totalMass(settings.get()));
+      g.onEvent = (e, text) => { if (text) this.toast(text); this.onGameEvent?.(e); };
+      // Each chase becomes a lap, so the analysis can compare them.
+      g.onChase = (secs, label, target) => { const n = this.samples.length; const start = Math.max(0, n - secs); if (n > start) this.laps.push({ start, secs: n - start, label, target }); };
+      this.game = g;
+    }
     this.ratio = new RatioEstimator(Number(localStorage.getItem(RATIO_KEY)) || undefined);
     this.lastHeight = route.height(0);
     const saved = localStorage.getItem(GEAR_KEY);
@@ -64,7 +75,7 @@ export class Ride {
     this.store = createStore<RideState>({
       phase: 'ready', auto: false, elapsed: 0, distance: 0, speed: 0, grade: route.grade(0), climbed: 0, power: 0, power3: 0, cadence: 0, hr: null,
       gear, limited: false, target: this.runner?.targetWatts ?? null, stepLeft: this.runner?.stepLeft ?? 0, stepIndex: 0,
-      intensity: 1, easing: false, workoutDone: false, laps: 0,
+      intensity: 1, easing: false, workoutDone: false, laps: 0, game: this.game?.state(0),
     });
     this.offs.push(devices.onButton((b) => this.button(b)), devices.onTrainerReady(() => { this.sent = null; }));
     this.timer = setInterval(() => this.loop(), 100);
@@ -92,6 +103,7 @@ export class Ride {
   skip() { if (this.runner && !this.runner.done) { this.markStep(); this.runner.skip(); this.afterStep(); this.control(); } }
   extend(secs = 30) { this.runner?.extend(secs); this.toast(`${secs} seconds added to this step`); this.publish(); }
   lap() {
+    if (this.game) return;
     const n = this.samples.length;
     if (n - this.lapStart < 5) return;
     this.laps.push({ start: this.lapStart, secs: n - this.lapStart, label: `Lap ${this.laps.length + 1}` });
@@ -116,7 +128,13 @@ export class Ride {
     this.store.set({ phase: 'riding', auto: false });
   }
 
+  steer(by: 1 | -1) {
+    if (!this.game) return;
+    this.game.steer(by);
+    this.store.set({ game: this.game.state(this.store.get().distance) });
+  }
   private button(b: ClickButton) {
+    if (this.game && (b === 'z' || b === 'left' || b === 'a' || b === 'right')) { this.steer(b === 'z' || b === 'left' ? -1 : 1); return; }
     if (b === 'plus') this.shift(1);
     else if (b === 'minus' || b === 'b') this.shift(-1);
     else if (b === 'y' || b === 'up') { if (this.inErg) this.adjust(0.05); else this.onView?.(); }
@@ -161,9 +179,12 @@ export class Ride {
     }
 
     const kg = totalMass(settings.get());
-    const speed = stepSpeed(s.speed, power, s.grade, kg, dt);
+    const bike = this.game && currentBike();
+    let speed = bike ? stepSpeed(s.speed, power, s.grade, kg - bike.kgOff, dt, CW * bike.aero) : stepSpeed(s.speed, power, s.grade, kg, dt);
     const distance = s.distance + speed * dt;
-    const h = this.route.height(distance);
+    if (this.game) speed *= this.game.step(dt, s.distance, { power: live.power, speed, distance, grade: s.grade });
+    const on = this.game?.on;
+    const h = this.route.height(distance, on);
     const climbed = s.climbed + Math.max(0, h - this.lastHeight);
     this.lastHeight = h;
 
@@ -177,7 +198,7 @@ export class Ride {
       this.runner.tick(dt, live.power === null ? null : cadence);
       if (this.runner.index !== before || this.runner.done) { this.markStep(); this.afterStep(); }
     }
-    this.store.set({ speed, distance, climbed, grade: this.route.grade(distance), power, power3, cadence, hr: live.hr, elapsed: s.elapsed + dt });
+    this.store.set({ speed, distance, climbed, grade: this.route.grade(distance, on), game: this.game?.state(distance), power, power3, cadence, hr: live.hr, elapsed: s.elapsed + dt });
     this.publish();
 
     this.carry += dt;
@@ -251,7 +272,7 @@ export class Ride {
         const data = this.samples.slice(this.flushed, upTo);
         const meta: LiveMeta = {
           id: this.id, start: this.start, name: this.name, routeId: this.route.def.id, workoutId: this.workout?.id,
-          laps: [...this.laps], pauses: [...this.pauses], updated: Date.now(),
+          laps: [...this.laps], pauses: [...this.pauses], updated: Date.now(), game: this.game?.result(),
         };
         try {
           await db.transaction('rw', db.chunks, db.live, async () => {
@@ -264,13 +285,13 @@ export class Ride {
     })().finally(() => { this.writing = undefined; });
     return this.writing;
   }
-  private get name() { return this.workout?.name ?? this.route.def.name; }
+  private get name() { return this.workout?.name ?? (this.game ? `Getaway, ${this.route.def.name}` : this.route.def.name); }
 
   async finish(): Promise<RideResult | null> {
     clearInterval(this.timer);
     this.offs.forEach((f) => f());
     if (this.workout && this.runner && !this.runner.done) this.markStep();
-    else if (this.laps.length && this.samples.length > this.lapStart) this.laps.push({ start: this.lapStart, secs: this.samples.length - this.lapStart, label: this.workout ? 'After workout' : `Lap ${this.laps.length + 1}` });
+    else if (!this.game && this.laps.length && this.samples.length > this.lapStart) this.laps.push({ start: this.lapStart, secs: this.samples.length - this.lapStart, label: this.workout ? 'After workout' : `Lap ${this.laps.length + 1}` });
     this.store.set({ phase: 'finished' });
     localStorage.setItem(RATIO_KEY, String(this.ratio.value));
     devices.trainer?.setSimulation(0, TRAINER_CRR, CW);
@@ -278,7 +299,7 @@ export class Ride {
     if (this.samples.length < 30) { await discardLive(this.id); return null; }
     return buildRide({
       id: this.id, start: this.start, name: this.name, routeId: this.route.def.id, workoutId: this.workout?.id,
-      laps: this.laps, pauses: this.pauses, updated: Date.now(),
+      laps: this.laps, pauses: this.pauses, updated: Date.now(), game: this.game?.result(),
     }, this.samples, this.workout);
   }
   /** Leave without saving. */
@@ -319,7 +340,7 @@ export function buildRide(m: LiveMeta, samples: LiveSample[], workout?: Workout)
   const activity: Activity = {
     id: m.id, start: m.start, name: m.name, source: 'RideLab', indoor: true, secs: n,
     elapsed: n + streams.pauses.reduce((a, [, s]) => a + s, 0), distance: samples[n - 1]?.distance ?? 0, ascent: climbed,
-    workoutId: m.workoutId, routeId: m.routeId, laps: laps.length ? laps : undefined, summary: summarize(streams, settings.get(), m.start),
+    workoutId: m.workoutId, routeId: m.routeId, laps: laps.length ? laps : undefined, game: m.game, summary: summarize(streams, settings.get(), m.start),
   };
   return { activity, streams, newFtp: testResult(activity, workout) };
 }

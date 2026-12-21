@@ -164,3 +164,73 @@ test('the world stays inside its drawing budget on every route', async ({ page }
     await page.getByRole('button', { name: 'Yes, throw it away' }).click();
   }
 });
+
+test('getaway: steer, outrun the cops, get busted, finish and buy a bike', async ({ page }) => {
+  await page.addInitScript(() => { if (!localStorage.getItem('ridelab.garage')) localStorage.setItem('ridelab.garage', JSON.stringify({ points: 3900, earned: 3900 })); });
+  await begin(page);
+  await tab(page, 'Ride');
+  await page.getByRole('radio', { name: 'Getaway' }).click();
+  await page.getByLabel('How long').selectOption('15');
+  await page.getByRole('button', { name: 'Start the getaway' }).click();
+  await expect(page.getByText('Warm up')).toBeVisible();
+  await expect(page.getByTestId('time')).not.toHaveText('0:00');
+
+  const lane = () => page.evaluate(() => window.ridelabRide.game.lane);
+  await page.evaluate(() => window.ridelabDevices.sim.press('z')); // the Click steers
+  await expect.poll(lane).toBe(-1);
+  await expect(page.getByRole('button', { name: 'Move left' })).toBeDisabled();
+  await page.keyboard.press('ArrowRight'); await expect.poll(lane).toBe(0);
+  await page.getByRole('button', { name: 'Move right' }).click(); await expect.poll(lane).toBe(1);
+
+  const set = async (watts: number) => { await page.evaluate((w) => { window.ridelabDevices.sim.effort = w; }, watts); await expect.poll(() => page.evaluate(() => window.ridelabDevices.live.power), { timeout: 20_000 })[watts > 200 ? 'toBeGreaterThan' : 'toBeLessThan'](watts > 200 ? 235 : 150); };
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowUp');
+  await set(290);
+  await page.evaluate(() => { const r = window.ridelabRide; while (!r.game.chasing) r.step(0.5); for (let i = 0; i < 20; i++) r.step(0.5); });
+  await expect(page.getByTestId('gap')).toBeVisible();
+  await expect(page.locator('.rear')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.ridelabWorld.stats().calls)).toBeLessThan(115);
+  await page.evaluate(() => { const r = window.ridelabRide; while (r.game.chasing) r.step(0.5); });
+  await expect.poll(() => page.evaluate(() => window.ridelabRide.game.result().escapes)).toBe(1);
+  await expect(page.getByTestId('stash')).not.toHaveText('0');
+
+  await set(110);
+  await page.evaluate(() => { const r = window.ridelabRide; while (!r.game.chasing) r.step(0.5); while (r.game.chasing) r.step(0.5); });
+  expect(await page.evaluate(() => window.ridelabRide.game.result().busts)).toBe(1);
+  await page.evaluate(() => { const r = window.ridelabRide; while (!r.game.done) r.step(0.5); });
+  await expect(page.getByText('You reached the hideout')).toBeVisible();
+  const points = await page.evaluate(() => window.ridelabRide.game.result().points);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Finish and save' }).click();
+  await expect(page.getByRole('heading', { name: 'You against the cops' })).toBeVisible();
+  await expect(page.getByText('Chase 1, got away')).toBeVisible();
+  await expect(page.getByText('Chase 2, busted')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Open the garage' }).click();
+  await expect(page.getByTestId('points')).toHaveText((3900 + points).toLocaleString('en-GB'));
+  await page.getByRole('button', { name: 'Buy for 4,000' }).click();
+  await expect(page.getByTestId('points')).toHaveText((points - 100).toLocaleString('en-GB'));
+  await page.reload();
+  await expect(page.getByRole('button', { name: `Garage, ${(points - 100).toLocaleString('en-GB')} points` })).toBeVisible(); // still there after a restart
+});
+
+test('the game stays inside the drawing budget', async ({ page }) => {
+  await begin(page);
+  await tab(page, 'Ride');
+  await page.getByRole('radio', { name: 'Getaway' }).click();
+  await page.getByRole('radio', { name: 'High pass' }).click();
+  await page.getByRole('button', { name: 'Start the getaway' }).click();
+  await expect(page.getByTestId('time')).not.toHaveText('0:00');
+  const worst = await page.evaluate(() => {
+    const w = window.ridelabWorld; const g = window.ridelabRide.game; const max = { calls: 0, triangles: 0, geometries: 0 };
+    w.rear = { x: 100, y: 10, w: 300, h: 110 };
+    for (const f of w.route.forks) for (const on of [f, null]) {
+      const d = f.from + 150; w.snap();
+      w.update({ distance: d, speed: 8, cadence: 80, power: 200, game: { x: 0, on, items: g.items, trap: { from: d + 40, to: d + 190 }, cops: { gap: 20, cars: 3 } } }, 0.016); w.render(16);
+      const s = w.stats(); for (const key of ['calls', 'triangles', 'geometries'] as const) max[key] = Math.max(max[key], s[key]);
+    }
+    return max;
+  });
+  expect(worst.calls).toBeLessThan(120);
+  expect(worst.triangles).toBeLessThan(150_000);
+  expect(worst.geometries).toBeLessThan(240);
+});
