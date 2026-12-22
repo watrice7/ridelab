@@ -24,19 +24,46 @@ jobs:
 
   ios:
     # Proves the iPhone and iPad app compiles. It is unsigned, so it cannot be installed from here.
-    runs-on: xcode-27
-    timeout-minutes: 30
+    # The second one is the newest Xcode that Intel Macs and macOS Sequoia can run.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mac: xcode-27, xcode: '' }
+          - { mac: macos-15-intel, xcode: /Applications/Xcode_26.3.app }
+    name: ios (${{ matrix.mac }})
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
+      - if: matrix.xcode
+        run: sudo xcode-select -s ${{ matrix.xcode }}
       - run: npm ci
       - run: npm run build
       - run: npx cap sync ios
       - name: Build without signing
         run: |
           set -o pipefail
-          xcodebuild -version
+          sw_vers; uname -m; xcodebuild -version
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
             -destination 'generic/platform=iOS' -derivedDataPath build/ios \
             CODE_SIGNING_ALLOWED=NO build | tail -n 150
+      - name: Open it in a simulated iPad
+        if: matrix.xcode
+        run: |
+          set -o pipefail
+          xcrun simctl list devices available | grep -iE '^--|ipad' || true
+          id=$(xcrun simctl list devices available | grep -i ipad | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination "id=$id" -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build | tail -n 30
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" build/sim/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$id" app.ridelab.trainer
+          sleep 45
+          xcrun simctl io "$id" screenshot ipad.png
+          xcrun simctl spawn "$id" launchctl list | grep app.ridelab.trainer
+      - if: always() && matrix.xcode
+        uses: actions/upload-artifact@v4
+        with: { name: ipad-screen, path: ipad.png, if-no-files-found: ignore }
