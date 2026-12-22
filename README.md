@@ -14,7 +14,14 @@ Everything stays on your device. There is no account and no server.
 
 ## Install on your iPad or iPhone
 
-You need a Mac with [Node.js 24 or newer](https://nodejs.org) and Xcode 27 or newer from the App Store. Open Xcode once and let it install iOS support.
+You need a Mac with [Node.js 24 or newer](https://nodejs.org) and Xcode, which is free. Open Xcode once and let it install iOS support.
+
+| Your Mac | Which Xcode |
+| --- | --- |
+| Apple chip, macOS 26.6 or newer | The current one from the App Store |
+| Intel, or macOS 15.6 to 26.5 | [Xcode 26.3](https://developer.apple.com/download/all/?q=Xcode%2026.3) from Apple's developer site. Sign in with your normal Apple ID; no paid membership needed |
+
+Xcode 26.3 is older than iPadOS 27 and iOS 27, and people report trouble running apps on those from it.
 
 1. Download the code and open it in Xcode. In Terminal, in the folder you want to keep it in:
 

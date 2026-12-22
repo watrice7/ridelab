@@ -31,6 +31,8 @@ jobs:
         include:
           - { mac: xcode-27, xcode: '' }
           - { mac: macos-15-intel, xcode: /Applications/Xcode_26.3.app }
+          # Same Xcode, on a Mac quick enough to run the simulator.
+          - { mac: macos-15, xcode: /Applications/Xcode_26.3.app, open: true }
     name: ios (${{ matrix.mac }})
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 45
@@ -51,7 +53,8 @@ jobs:
             -destination 'generic/platform=iOS' -derivedDataPath build/ios \
             CODE_SIGNING_ALLOWED=NO build | tail -n 150
       - name: Open it in a simulated iPad
-        if: matrix.xcode
+        if: matrix.open
+        timeout-minutes: 12
         run: |
           set -o pipefail
           xcrun simctl list devices available | grep -iE '^--|ipad' || true
@@ -64,6 +67,6 @@ jobs:
           sleep 45
           xcrun simctl io "$id" screenshot ipad.png
           xcrun simctl spawn "$id" launchctl list | grep app.ridelab.trainer
-      - if: always() && matrix.xcode
+      - if: always() && matrix.open
         uses: actions/upload-artifact@v4
         with: { name: ipad-screen, path: ipad.png, if-no-files-found: ignore }
