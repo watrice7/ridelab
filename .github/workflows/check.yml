@@ -67,6 +67,17 @@ jobs:
           sleep 45
           xcrun simctl io "$id" screenshot ipad.png
           xcrun simctl spawn "$id" launchctl list | grep app.ridelab.trainer
+          # A blank page would also "run", so read the words on the screen.
+          cat > read.swift <<'SWIFT'
+          import AppKit
+          import Vision
+          let image = NSImage(contentsOfFile: "ipad.png")!.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+          let request = VNRecognizeTextRequest()
+          try VNImageRequestHandler(cgImage: image).perform([request])
+          for line in request.results ?? [] { print("ON SCREEN:", line.topCandidates(1).first?.string ?? "") }
+          SWIFT
+          swift read.swift | tee screen.txt
+          grep -q Continue screen.txt
       - if: always() && matrix.open
         uses: actions/upload-artifact@v4
         with: { name: ipad-screen, path: ipad.png, if-no-files-found: ignore }
