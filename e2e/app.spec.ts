@@ -177,9 +177,9 @@ test('the dashboard says what to do, and both styles work', async ({ page }) => 
   }
 });
 
-test('the world stays inside its drawing budget on every route', async ({ page }) => {
-  await begin(page);
-  for (const route of ['Tuscan hills', 'Dolomite valley', 'Lakeside loop', 'Timber rollers', 'High pass']) {
+for (const route of ['Tuscan hills', 'Dolomite valley', 'Lakeside loop', 'Timber rollers', 'High pass']) {
+  test(`the world stays inside its drawing budget on ${route}`, async ({ page }) => {
+    await begin(page);
     await tab(page, 'Ride');
     await page.getByRole('radio', { name: route }).click();
     await page.getByRole('button', { name: 'Start riding' }).click();
@@ -195,8 +195,8 @@ test('the world stays inside its drawing budget on every route', async ({ page }
     await page.getByRole('button', { name: 'Pause' }).click();
     await page.getByRole('button', { name: 'Discard ride' }).click();
     await page.getByRole('button', { name: 'Yes, throw it away' }).click();
-  }
-});
+  });
+}
 
 test('getaway: steer, outrun the cops, get busted, finish and buy a bike', async ({ page }) => {
   await page.addInitScript(() => { if (!localStorage.getItem('ridelab.garage')) localStorage.setItem('ridelab.garage', JSON.stringify({ points: 3900, earned: 3900 })); });
