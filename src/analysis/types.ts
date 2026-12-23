@@ -28,6 +28,8 @@ export interface Lap { start: number; secs: number; label?: string; target?: num
 export interface GameResult {
   points: number; mins: number; level: string; finished: boolean;
   escapes: number; busts: number; coins: number; hardRoads: number; bestSprint: number;
+  /** City Escape only. */
+  deliveries?: number; hideouts?: number; closeCalls?: number; trams?: number;
 }
 export interface Activity {
   id: string; start: number; name: string; source: string; indoor: boolean;

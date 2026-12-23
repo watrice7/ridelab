@@ -96,9 +96,14 @@ export class SimTransport implements Transport {
     const left: ClickButton[] = ['left', 'up', 'right', 'down', 'minus'];
     const id = left.includes(b) ? 'sim-click-l' : 'sim-click-r';
     if (!parseButtons(encodeButtons([b]))?.has(b)) throw new Error('encoder mismatch');
+    // Like the real thing, always let go before pressing again, even when timers run late.
+    this.letGo.get(id)?.();
     this.emit(id, ZWIFT.async, encodeButtons([b]));
-    setTimeout(() => this.emit(id, ZWIFT.async, encodeButtons([])), 80);
+    const release = () => { clearTimeout(timer); this.letGo.delete(id); this.emit(id, ZWIFT.async, encodeButtons([])); };
+    const timer = setTimeout(release, 80);
+    this.letGo.set(id, release);
   }
+  private letGo = new Map<string, () => void>();
 
   private emit(id: string, chr: string, b: Uint8Array) {
     this.subs.get(id + chr)?.(new DataView(b.buffer, b.byteOffset, b.byteLength));

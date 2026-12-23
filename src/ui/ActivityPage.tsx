@@ -74,7 +74,7 @@ function Loaded({ a, s, others, newFtp, onBack, onGarage }: { a: Activity; s: St
 
       {a.game && (
         <section className="callout"><h2>{int(a.game.points)} points{a.game.finished ? '' : ', ended early'}</h2>
-          <p>{plural(a.game.escapes, 'escape')}, {plural(a.game.busts, 'bust')}, {plural(a.game.hardRoads, 'hard road')} and {plural(a.game.coins, 'coin')}.{a.game.bestSprint > 0 && ` Best sprint ${a.game.bestSprint} W.`}</p>
+          <p>{plural(a.game.escapes, 'escape')}, {plural(a.game.busts, 'bust')}, {plural(a.game.hardRoads, a.game.deliveries === undefined ? 'hard road' : 'steep street')} and {plural(a.game.coins, 'coin')}.{a.game.deliveries !== undefined && ` Parcels delivered: ${a.game.deliveries}. Hideouts used: ${a.game.hideouts ?? 0}. Trams beaten: ${a.game.trams ?? 0}. Close calls: ${a.game.closeCalls ?? 0}.`}{a.game.bestSprint > 0 && ` Best sprint ${a.game.bestSprint} W.`}</p>
           <div className="row"><button className="primary" onClick={onGarage}>Open the garage</button></div></section>
       )}
       {newFtp && !ftpDone && (

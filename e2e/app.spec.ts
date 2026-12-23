@@ -242,3 +242,82 @@ test('the game stays inside the drawing budget', async ({ page }) => {
   expect(worst.triangles).toBeLessThan(150_000);
   expect(worst.geometries).toBeLessThan(240);
 });
+
+test('city escape: pick turns, deliver a parcel, get chased, hide and get paid', async ({ page }) => {
+  await begin(page);
+  await tab(page, 'Ride');
+  await page.getByRole('radio', { name: 'City Escape' }).click();
+  await expect(page.getByRole('heading', { name: 'Saltlamp City' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'High pass' })).toHaveCount(0);
+  await page.getByLabel('How long').selectOption('15');
+  await page.getByRole('button', { name: 'Start the escape' }).click();
+  await expect(page.getByText('Warm up')).toBeVisible();
+  await expect(page.getByTestId('time')).not.toHaveText('0:00');
+  await expect(page.getByTestId('tip')).toContainText('Parcel');
+
+  // The Click and the buttons both choose the way out of the junction.
+  const turn = () => page.evaluate(() => window.ridelabRide.route.street.turn);
+  await page.evaluate(() => window.ridelabDevices.sim.press('z'));
+  await expect.poll(turn).toBe(-1);
+  await expect(page.getByRole('button', { name: /^Left:/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: /^Right:/ }).click();
+  await expect.poll(turn).toBe(1);
+  const turned = await page.evaluate(() => { const r = window.ridelabRide; const was = r.route.street; let n = 0; while (r.route.street.start === was.start && n++ < 400) r.step(0.25); return [was.dir, r.route.street.dir]; });
+  expect(turned[1]).toBe((turned[0] + 1) % 4);
+
+  // Put the parcel, then its address, at the end of the street being ridden.
+  const nextJunction = () => page.evaluate(() => { const r = window.ridelabRide; const n = r.route.current; let k = 0; while (r.route.current === n && k++ < 600) r.step(0.25); });
+  const goalAhead = (kind?: string) => page.evaluate((k) => { const g = window.ridelabRide.game; const s = g.trip.street; const d = [[0, 1], [-1, 0], [0, -1], [1, 0]][s.dir]; g.goal = { kind: k ?? g.goal.kind, i: s.i + d[0], j: s.j + d[1] }; }, kind);
+  await goalAhead(); await nextJunction();
+  await expect(page.getByTestId('tip')).toContainText('Take the parcel');
+  await goalAhead(); await nextJunction();
+  expect(await page.evaluate(() => window.ridelabRide.game.result().deliveries)).toBe(1);
+
+  await page.evaluate(() => { const r = window.ridelabRide; while (!r.game.chasing) r.step(0.5); });
+  await expect(page.getByTestId('gap')).toBeVisible();
+  await expect(page.locator('.rear')).toBeVisible();
+  // Hold them off for a while first, as you would on the way to a hideout.
+  await page.evaluate(() => { const r = window.ridelabRide; for (let i = 0; i < 80; i++) { r.game.gap = 80; r.step(0.5); } });
+  await goalAhead('hideout');
+  await page.evaluate(() => { const g = window.ridelabRide.game; g.blocks = []; g.gap = 120; });
+  await nextJunction();
+  expect(await page.evaluate(() => { const g = window.ridelabRide.game; return [g.result().hideouts, g.chasing]; })).toEqual([1, false]);
+  await expect(page.getByTestId('stash')).not.toHaveText('0');
+
+  await page.evaluate(() => { const r = window.ridelabRide; while (!r.game.done) r.step(0.5); });
+  await expect(page.getByText('You made it. Keep riding')).toBeVisible();
+  await page.getByRole('button', { name: 'Pause' }).click(); // coins still count until then
+  const points = await page.evaluate(() => window.ridelabRide.game.result().points);
+  await page.getByRole('button', { name: 'Finish and save' }).click();
+  await expect(page.getByRole('heading', { name: 'City Escape' })).toBeVisible();
+  await expect(page.getByText(/Parcels delivered: [1-9]/)).toBeVisible();
+  await expect(page.getByText('Chase 1, got away')).toBeVisible();
+  await page.getByRole('button', { name: 'Open the garage' }).click();
+  await expect(page.getByTestId('points')).toHaveText(points.toLocaleString('en-GB'));
+});
+
+test('the city stays inside the drawing budget', async ({ page }) => {
+  await begin(page);
+  await tab(page, 'Ride');
+  await page.getByRole('radio', { name: 'City Escape' }).click();
+  await page.getByRole('button', { name: 'Start the escape' }).click();
+  await expect(page.getByTestId('time')).not.toHaveText('0:00');
+  await expect.poll(() => page.evaluate(() => !!window.ridelabWorld?.stats().calls)).toBe(true);
+  const worst = await page.evaluate(() => {
+    const w = window.ridelabWorld; const g = window.ridelabRide.game; const max = { calls: 0, triangles: 0, geometries: 0 };
+    w.wet = true; w.quality = 'auto';
+    // Ride a long way through different streets, drawing now and then with the reflections and the rear view on.
+    let d = g.trip.street.start;
+    for (let n = 0; n < 24; n++) {
+      const was = g.trip.current;
+      while (g.trip.current === was) { d += 1; if (g.trip.advance(d) === 'street') g.trip.choose((n % 3) - 1); }
+      w.snap(); w.rear = { x: 100, y: 10, w: 300, h: 110 };
+      w.update({ distance: d + 8, speed: 8, cadence: 80, power: 200, game: { x: 0, on: null, items: [], trap: null, cops: { gap: 20, cars: 3 }, city: g.view() } }, 0.016); w.render(16);
+      const s = w.stats(); for (const key of ['calls', 'triangles', 'geometries'] as const) max[key] = Math.max(max[key], s[key]);
+    }
+    return max;
+  });
+  expect(worst.calls).toBeLessThan(120);
+  expect(worst.triangles).toBeLessThan(200_000);
+  expect(worst.geometries).toBeLessThan(120);
+});

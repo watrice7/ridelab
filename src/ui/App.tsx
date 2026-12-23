@@ -9,7 +9,7 @@ import type { Workout } from '../engine/workout';
 import { payIn } from '../game/garage';
 import { settings, setFtp } from '../settings';
 import { useStore } from '../store';
-import type { Route } from '../world/route';
+import type { Road } from '../world/route';
 import { ActivityPage } from './ActivityPage';
 import { Devices } from './Devices';
 import { clock } from './format';
@@ -28,7 +28,7 @@ const TABS: [string, string][] = [['ride', 'Ride'], ['workouts', 'Workouts'], ['
 export function App() {
   const [tab, setTab] = useState('ride');
   const [workout, setWorkout] = useState<Workout>();
-  const [riding, setRiding] = useState<Route | null>(null);
+  const [riding, setRiding] = useState<Road | null>(null);
   const [open, setOpen] = useState<{ id: string; newFtp?: RideResult['newFtp'] } | null>(null);
   const [lost, setLost] = useState<LiveMeta | null>(null);
   const [error, setError] = useState('');

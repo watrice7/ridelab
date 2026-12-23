@@ -5,12 +5,15 @@ import { GEARS } from '../engine/gears';
 import { Ride, type RideResult, type RideState } from '../engine/ride';
 import { totalSecs, type Workout } from '../engine/workout';
 import { currentBike } from '../game/garage';
+import { CityGame } from '../game/cityGame';
 import type { GamePlan, GameState } from '../game/game';
 import { GameSound } from '../game/sound';
 import { currentFtp, settings } from '../settings';
 import { useStore } from '../store';
-import type { Route } from '../world/route';
+import { Trip } from '../world/city';
+import type { Road, Route } from '../world/route';
 import { VIEWS, type View } from '../world/world';
+import { Ahead, CityHud } from './CityHud';
 import { clock, int, km } from './format';
 import { Icon } from './Icon';
 import { Profile } from './RideHome';
@@ -24,13 +27,14 @@ function useDisplay(ride: Ride): RideState {
     const s = ride.store.get();
     const key = [s.phase, s.auto, s.elapsed | 0, (s.distance / 10) | 0, s.speed.toFixed(1), s.grade.toFixed(1), Math.round(s.power3), Math.round(s.cadence), s.hr,
       s.gear, s.limited, s.target, Math.ceil(s.stepLeft), s.stepIndex, s.intensity, s.easing, s.workoutDone, s.toast?.at,
-      ...(s.game ? [s.game.part, Math.ceil(s.game.left), Math.round(s.game.gap), Math.round(s.game.copWatts), s.game.loot, s.game.stash, s.game.lane, s.game.hard, s.game.fork && Math.round(s.game.fork.in / 10), s.game.trap && Math.round(s.game.trap.in / 10), s.game.trap?.inside] : [])].join();
+      ...(s.game ? [s.game.part, Math.ceil(s.game.left), Math.round(s.game.gap), Math.round(s.game.copWatts), s.game.loot, s.game.stash, s.game.lane, s.game.hard, s.game.fork && Math.round(s.game.fork.in / 10), s.game.trap && Math.round(s.game.trap.in / 10), s.game.trap?.inside] : []),
+      ...(s.game?.city ? [s.game.city.street, s.game.city.turn, s.game.city.settled, s.game.city.goal, s.game.city.away, s.game.city.tram && Math.ceil(s.game.city.tram), s.game.city.options.map((o) => `${o.blocked}${o.goal}`)] : [])].join();
     if (cache.current?.key !== key) cache.current = { key, s };
     return cache.current.s;
   });
 }
 
-export function RideScreen({ route, workout, onDone, onLeave }: { route: Route; workout?: Workout; onDone(r: RideResult): void; onLeave(): void }) {
+export function RideScreen({ route, workout, onDone, onLeave }: { route: Road; workout?: Workout; onDone(r: RideResult): void; onLeave(): void }) {
   const cfg = useStore(settings);
   const dev = useStore(devices.store);
   const [view, setView] = useState<View>((VIEWS as string[]).includes(cfg.view) ? cfg.view as View : 'chase');
@@ -39,8 +43,9 @@ export function RideScreen({ route, workout, onDone, onLeave }: { route: Route; 
   const [ride, setRide] = useState<Ride | null>(null);
   useEffect(() => {
     const { gameMins, gameLevel, sound } = settings.get();
-    const plan: GamePlan | undefined = route.forks.length && !workout ? { mins: gameMins, level: gameLevel } : undefined;
-    const r = new Ride(route, workout, () => cycleRef.current(), plan);
+    const plan: GamePlan | undefined = (route.forks.length || route instanceof Trip) && !workout ? { mins: gameMins, level: gameLevel } : undefined;
+    // A city is made up as you ride it, so every ride needs a new one.
+    const r = new Ride(route instanceof Trip ? new Trip() : route, workout, () => cycleRef.current(), plan);
     const noise = plan && sound ? new GameSound() : undefined;
     if (noise) r.onGameEvent = (e) => noise.play(e);
     const siren = noise && setInterval(() => { const s = r.store.get(); noise.chase(s.phase === 'riding' && s.game?.part === 'chase' ? s.game.gap : null); }, 400);
@@ -98,14 +103,14 @@ function Hud({ ride, view, cycle, battery, weight, trainerLink, note, onDone, on
 
   return (
     <main className="riding">
-      <div className={g ? 'stage game' : 'stage'}>
+      <div className={g ? `stage game ${g.city ? 'city' : ''}` : 'stage'}>
         <WorldView route={route} view={view} quality={battery ? 'battery' : 'auto'} look={look} rear={rear} state={(now) => {
           const r = ride.store.get();
           const ahead = r.phase === 'riding' ? Math.min(0.3, (now - ride.steppedAt) / 1000) : 0;
           const game = ride.game;
-          return { distance: r.distance + r.speed * Math.max(0, ahead), game: game && { x: game.x, on: game.on, items: game.items, trap: game.trap, cops: game.chasing ? { gap: game.gap, cars: Math.ceil(game.now!.stars / 2) } : null }, speed: r.phase === 'riding' ? r.speed : 0, cadence: r.cadence, power: r.power3 };
+          return { distance: r.distance + r.speed * Math.max(0, ahead), game: game && { x: game.x, on: game.on, items: game.items, trap: game.trap, cops: game.chasing ? { gap: game.gap, cars: Math.ceil(game.now!.stars / 2) } : null, city: game instanceof CityGame ? game.view() : undefined }, speed: r.phase === 'riding' ? r.speed : 0, cadence: r.cadence, power: r.power3 };
         }} />
-        {g && <GameHud g={g} rear={rear} steer={(by) => ride.steer(by)} />}
+        {g && (g.city ? <CityHud g={g} c={g.city} ride={ride} rear={rear} /> : <GameHud g={g} rear={rear} steer={(by) => ride.steer(by)} />)}
         {(step || s.workoutDone) && (
           <div className="now-step">
             {step ? <>
@@ -139,7 +144,7 @@ function Hud({ ride, view, cycle, battery, weight, trainerLink, note, onDone, on
       </div>
 
       <section className="dash">
-        <div className="strip">{workout && runner ? <WorkoutShape workout={workout} height={44} at={s.workoutDone ? total : runner.elapsed} ftpLine /> : <Profile route={route} at={s.distance} height={44} />}</div>
+        <div className="strip">{workout && runner ? <WorkoutShape workout={workout} height={44} at={s.workoutDone ? total : runner.elapsed} ftpLine /> : route instanceof Trip ? <Ahead trip={route} at={s.distance} turn={s.game?.city?.turn ?? 0} /> : <Profile route={route as Route} at={s.distance} height={44} />}</div>
         <div className="gauges">
           <div className={`g main ${off < 0.93 ? 'under' : off > 1.07 ? 'over' : ''}`}><b data-testid="power">{watts}</b><span>watts{pace ? `, cops at ${pace}` : s.target !== null ? `, target ${s.target}` : `, ${(s.power3 / weight).toFixed(1)} W/kg`}</span></div>
           <div className="g"><b data-testid="cadence">{Math.round(s.cadence)}</b><span>rpm</span></div>

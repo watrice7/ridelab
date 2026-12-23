@@ -7,7 +7,9 @@ import { settings } from '../settings';
 import { createStore } from '../store';
 import { currentBike } from '../game/garage';
 import { Game, type GameEvent, type GamePlan, type GameState } from '../game/game';
-import type { Route } from '../world/route';
+import { CityGame } from '../game/cityGame';
+import { Trip, type Turn } from '../world/city';
+import type { Road } from '../world/route';
 import { GEARS, RatioEstimator, START_GEAR, TRAINER_CRR, trainerGrade } from './gears';
 import { CW, stepSpeed, totalMass } from './physics';
 import { WorkoutRunner, type Workout } from './workout';
@@ -58,11 +60,11 @@ export class Ride {
   private writing?: Promise<void>;
   private dirty = false;
 
-  constructor(readonly route: Route, readonly workout?: Workout, private onView?: () => void, plan?: GamePlan) {
+  constructor(readonly route: Road, readonly workout?: Workout, private onView?: () => void, plan?: GamePlan) {
     const ftp = ftpOn(settings.get(), localDate(Date.now()));
     if (workout) this.runner = new WorkoutRunner(workout, ftp);
     if (plan) {
-      const g = new Game(route, plan, ftp, totalMass(settings.get()));
+      const g = route instanceof Trip ? new CityGame(route, plan, ftp, totalMass(settings.get())) : new Game(route, plan, ftp, totalMass(settings.get()));
       g.onEvent = (e, text) => { if (text) this.toast(text); this.onGameEvent?.(e); };
       // Each chase becomes a lap, so the analysis can compare them.
       g.onChase = (secs, label, target) => { const n = this.samples.length; const start = Math.max(0, n - secs); if (n > start) this.laps.push({ start, secs: n - start, label, target }); };
@@ -131,6 +133,12 @@ export class Ride {
   steer(by: 1 | -1) {
     if (!this.game) return;
     this.game.steer(by);
+    this.store.set({ game: this.game.state(this.store.get().distance) });
+  }
+  /** City Escape: go for one way out of the next junction. */
+  take(turn: Turn) {
+    if (!(this.game instanceof CityGame)) return;
+    this.game.take(turn);
     this.store.set({ game: this.game.state(this.store.get().distance) });
   }
   private button(b: ClickButton) {
@@ -285,7 +293,7 @@ export class Ride {
     })().finally(() => { this.writing = undefined; });
     return this.writing;
   }
-  private get name() { return this.workout?.name ?? (this.game ? `Getaway, ${this.route.def.name}` : this.route.def.name); }
+  private get name() { return this.workout?.name ?? (this.game instanceof CityGame ? 'City Escape' : this.game ? `Getaway, ${this.route.def.name}` : this.route.def.name); }
 
   async finish(): Promise<RideResult | null> {
     clearInterval(this.timer);

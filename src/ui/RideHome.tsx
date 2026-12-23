@@ -5,7 +5,8 @@ import { BIKES, garage } from '../game/garage';
 import { LEVELS, type Level } from '../game/game';
 import { settings } from '../settings';
 import { useStore } from '../store';
-import { getRoute, ROUTES, type Route } from '../world/route';
+import { Trip, type Turn } from '../world/city';
+import { getRoute, ROUTES, type Road, type Route } from '../world/route';
 import type { View } from '../world/world';
 import { hours, int } from './format';
 import { WorkoutShape } from './WorkoutShape';
@@ -30,30 +31,42 @@ export function Profile({ route, at, height = 56 }: { route: Route; at?: number;
 
 const NAMES: Record<Slot, string> = { trainer: 'Trainer', clickRight: 'Click', hr: 'Heart rate', clickLeft: 'Left Click' };
 
-export function RideHome({ workout, onClearWorkout, onStart, go }: { workout?: Workout; onClearWorkout(): void; onStart(r: Route): void; go(tab: string): void }) {
+export function RideHome({ workout, onClearWorkout, onStart, go }: { workout?: Workout; onClearWorkout(): void; onStart(r: Road): void; go(tab: string): void }) {
   const cfg = useStore(settings);
   const dev = useStore(devices.store);
-  const game = cfg.mode === 'game' && !workout;
-  const route = useMemo(() => getRoute(cfg.lastRoute, game), [cfg.lastRoute, game]);
+  const inCity = cfg.mode === 'city' && !workout;
+  const game = cfg.mode !== 'free' && !workout;
+  const route = useMemo(() => getRoute(cfg.lastRoute, cfg.mode === 'game' && !workout), [cfg.lastRoute, cfg.mode, workout]);
+  // The picture on this screen: someone riding round the city, turning as they please.
+  const tour = useMemo(() => (inCity ? new Trip({ i: 4, j: 4, dir: 3 }) : null), [inCity]);
   const purse = useStore(garage);
   const look = useMemo(() => BIKES.find((b) => b.id === purse.bike), [purse.bike]);
   const climbing = useMemo(() => Math.round(route.climbing), [route]);
-  const started = useMemo(() => performance.now(), [route]);
+  const started = useMemo(() => performance.now(), [route, tour]);
   const ready = dev.slots.trainer.link === 'connected';
   const plan = workout && plannedLoad(workout);
   return (
     <main className="home">
       <div className="stage">
-        <WorldView route={route} view={'chase' as View} quality="battery" look={look} state={(now) => ({ distance: route.length * 0.24 + ((now - started) / 1000) * 5, speed: 5, cadence: 62, power: 120 })} />
-        <div className="routepick" role="radiogroup" aria-label="Route">
+        <WorldView route={tour ?? route} view={'chase' as View} quality={tour ? 'preview' : 'battery'} look={look} state={(now) => {
+          const m = Math.max(0, ((now - started) / 1000) * 5);
+          if (tour) for (let e = tour.advance(m); e; e = tour.advance(m)) if (e === 'street') tour.choose((Math.floor(Math.random() * 3) - 1) as Turn);
+          return { distance: tour ? m : route.length * 0.24 + m, speed: 5, cadence: 62, power: 120 };
+        }} />
+        {!inCity && <div className="routepick" role="radiogroup" aria-label="Route">
           {ROUTES.map((r) => <button key={r.id} role="radio" aria-checked={r.id === route.def.id} onClick={() => settings.set({ lastRoute: r.id })}>{r.name}</button>)}
-        </div>
+        </div>}
       </div>
       <section className="launch">
         <div className="routeinfo">
-          <h1>{route.def.name}</h1>
-          <p>{route.def.about}. {route.def.km} km a lap with {climbing} m of climbing.</p>
-          <Profile route={route} height={60} />
+          {inCity ? <>
+            <h1>Saltlamp City</h1>
+            <p>You choose the way at every junction. Main streets are flat and safe. Hills, ramps and the night market are harder work and pay two or three times the points.</p>
+          </> : <>
+            <h1>{route.def.name}</h1>
+            <p>{route.def.about}. {route.def.km} km a lap with {climbing} m of climbing.</p>
+            <Profile route={route} height={60} />
+          </>}
         </div>
         <div className="plan">
           {workout ? (
@@ -65,10 +78,10 @@ export function RideHome({ workout, onClearWorkout, onStart, go }: { workout?: W
             </>
           ) : (
             <>
-              <div className="modes" role="radiogroup" aria-label="Kind of ride">{([['free', 'Free ride'], ['game', 'Getaway']] as const).map(([id, name]) => <button key={id} role="radio" aria-checked={cfg.mode === id} onClick={() => settings.set({ mode: id })}>{name}</button>)}</div>
+              <div className="modes" role="radiogroup" aria-label="Kind of ride">{([['free', 'Free ride'], ['game', 'Getaway'], ['city', 'City Escape']] as const).map(([id, name]) => <button key={id} role="radio" aria-checked={cfg.mode === id} onClick={() => settings.set({ mode: id })}>{name}</button>)}</div>
               {game ? (
                 <>
-                  <p className="gameinfo">The cops are behind you. Outride them, grab coins and take the hard roads for double points.</p>
+                  <p className="gameinfo">{inCity ? 'Deliver parcels, beat the tram, and lose the cops by outriding them or slipping into a hideout.' : 'The cops are behind you. Outride them, grab coins and take the hard roads for double points.'}</p>
                   <div className="row tight">
                     <select id="game-mins" aria-label="How long" value={cfg.gameMins} onChange={(e) => settings.set({ gameMins: +e.target.value })}>{[15, 30, 45, 60].map((m) => <option key={m} value={m}>{m} minutes</option>)}</select>
                     <select id="game-level" aria-label="How hard" value={cfg.gameLevel} onChange={(e) => settings.set({ gameLevel: e.target.value as Level })}>{(Object.keys(LEVELS) as Level[]).map((l) => <option key={l} value={l}>{LEVELS[l].name}</option>)}</select>
@@ -85,7 +98,7 @@ export function RideHome({ workout, onClearWorkout, onStart, go }: { workout?: W
           )}
         </div>
         <div className="go">
-          <button className="primary big" onClick={() => onStart(route)}>{ready ? (game ? 'Start the getaway' : 'Start riding') : 'Start without a trainer'}</button>
+          <button className="primary big" onClick={() => onStart(tour ?? route)}>{ready ? (inCity ? 'Start the escape' : game ? 'Start the getaway' : 'Start riding') : 'Start without a trainer'}</button>
           <button className="status" onClick={() => go('devices')}>
             {(['trainer', 'clickRight', 'hr'] as Slot[]).map((s) => { const l = dev.slots[s].link; return <span key={s}><i className={l} />{NAMES[s]} {l === 'connected' ? 'connected' : l === 'none' ? 'not set up' : l === 'failed' ? 'not found' : 'connecting'}</span>; })}
           </button>

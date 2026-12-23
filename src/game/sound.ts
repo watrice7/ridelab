@@ -32,6 +32,7 @@ export class GameSound {
     else if (e === 'away' || e === 'done') run([523, 659, 784, 1047], 0.11, 0.35);
     else if (e === 'busted') run([330, 262, 196], 0.2, 0.4, 'sawtooth');
     else if (e === 'trap' || e === 'fork') run([659, 988], 0.1, 0.25);
+    else if (e === 'close') run([1320, 1760], 0.05, 0.12);
     else if (e === 'chase') run([392, 392, 523], 0.14, 0.22, 'square');
   }
   /** Siren loudness follows how close they are. Null turns it off. */

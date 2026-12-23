@@ -55,8 +55,18 @@ export const ROUTES: RouteDef[] = [
 const STEP = 5;
 export interface RoutePoint { x: number; z: number; heading: number }
 
+/** What the ride, the game and the 3D world need from anything that can be ridden along. */
+export interface Road {
+  readonly def: RouteDef; readonly length: number; readonly forks: Fork[];
+  at(d: number, on?: Fork | null): RoutePoint;
+  height(d: number, on?: Fork | null): number;
+  grade(d: number, on?: Fork | null): number;
+  along01(d: number, f: Fork): number;
+  nextFork(d: number): { fork: Fork; at: number } | null;
+}
+
 /** A closed loop with position, height and grade at any distance along it. */
-export class Route {
+export class Route implements Road {
   readonly length: number;
   readonly count: number;
   private radius: number;

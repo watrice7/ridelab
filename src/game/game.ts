@@ -1,6 +1,7 @@
 import type { GameResult } from '../analysis/types';
+import type { CityState } from './cityGame';
 import { stepSpeed } from '../engine/physics';
-import type { Fork, Route } from '../world/route';
+import type { Fork, Road } from '../world/route';
 
 export type Level = 'easy' | 'normal' | 'hard';
 export interface GamePlan { mins: number; level: Level }
@@ -37,11 +38,12 @@ export function buildParts(plan: GamePlan): Part[] {
   return out;
 }
 
-export type GameEvent = 'coin' | 'block' | 'chase' | 'away' | 'busted' | 'fork' | 'trap' | 'home' | 'done';
+export type GameEvent = 'coin' | 'block' | 'chase' | 'away' | 'busted' | 'fork' | 'trap' | 'home' | 'done' | 'close';
 export interface GameState {
   part: Part['kind'] | 'done'; left: number; stars: number;
   gap: number; copWatts: number; loot: number; stash: number; lane: Lane;
   fork: { in: number; side: 1 | -1 } | null; hard: boolean; trap: { in: number; inside: boolean } | null;
+  city?: CityState;
 }
 interface Input { power: number | null; speed: number; distance: number; grade: number }
 
@@ -70,14 +72,16 @@ export class Game {
   private copJoules = 0;
   private filled = 250;
   private nextFork: { fork: Fork; at: number } | null;
-  private trapDone = false;
-  private recent: number[] = [];
+  protected trapDone = false;
+  /** Length of the step being worked out. */
+  protected dt = 0;
+  protected recent: number[] = [];
   private trapBest = 0;
   private hardUntil = -1;
-  private rnd: () => number;
-  private tally = { escapes: 0, busts: 0, coins: 0, hardRoads: 0, bestSprint: 0 };
+  protected rnd: () => number;
+  protected tally = { escapes: 0, busts: 0, coins: 0, hardRoads: 0, bestSprint: 0 };
 
-  constructor(readonly route: Route, readonly plan: GamePlan, private ftp: number, private kg: number, seed = Math.random() * 2 ** 31) {
+  constructor(readonly route: Road, readonly plan: GamePlan, protected ftp: number, private kg: number, seed = Math.random() * 2 ** 31) {
     this.parts = buildParts(plan);
     this.nextFork = route.nextFork(0);
     let a = seed >>> 0;
@@ -91,6 +95,7 @@ export class Game {
 
   /** Move the game on. Returns what to multiply the rider's speed by: below 1 after hitting a barrier. */
   step(dt: number, from: number, i: Input): number {
+    this.dt = dt;
     this.x += Math.max(-5 * dt, Math.min(5 * dt, this.lane * LANE_M - this.x));
     this.recent.push(i.power ?? 0);
     while (this.recent.length * dt > 3) this.recent.shift();
@@ -107,9 +112,9 @@ export class Game {
     return scale;
   }
 
-  private points(n: number) { this.loot += n * (this.on && this.hardUntil > 0 ? 2 : 1); }
-  private bank() { this.stash += this.loot; this.loot = 0; }
-  private next(carry = 0) {
+  protected points(n: number) { this.loot += n * (this.on && this.hardUntil > 0 ? 2 : 1); }
+  protected bank() { this.stash += this.loot; this.loot = 0; }
+  protected next(carry = 0) {
     this.part++;
     this.t = 0;
     this.trapDone = false;
@@ -126,17 +131,17 @@ export class Game {
     this.onEvent?.('done', clean ? 'Clean getaway. 500 bonus points.' : 'You made it to the hideout.');
   }
 
-  private away() {
+  protected away(how = 'You lost them.') {
     const p = this.now!;
     const n = 250 * p.stars;
     this.tally.escapes++;
     this.points(n);
-    const text = `You lost them. ${this.loot.toLocaleString('en-GB')} points stashed.`;
+    const text = `${how} ${this.loot.toLocaleString('en-GB')} points stashed.`;
     this.bank();
     this.copPace = Math.min(1.12, this.copPace + (this.gap > 110 ? 0.03 : 0.01));
     this.endChase('got away', 'away', text);
   }
-  private endChase(how: string, e: GameEvent, text: string) {
+  protected endChase(how: string, e: GameEvent, text: string) {
     const left = Math.max(0, this.now!.secs - this.t);
     this.onChase?.(Math.round(this.t), `Chase ${this.tally.escapes + this.tally.busts}, ${how}`, Math.round(this.copJoules / Math.max(1, this.t)));
     this.onEvent?.(e, text);
@@ -164,7 +169,7 @@ export class Game {
   }
 
   /** At a split, the lane you are in decides the road. */
-  private split(from: number, to: number) {
+  protected split(from: number, to: number) {
     const f = this.nextFork;
     if (f && to >= f.at && from < f.at) {
       this.on = this.lane === f.fork.side ? f.fork : null;
@@ -179,7 +184,7 @@ export class Game {
     }
   }
 
-  private fill(d: number) {
+  protected fill(d: number) {
     this.items = this.items.filter((i) => i.d > d - 12);
     const lane = () => (Math.floor(this.rnd() * 3) - 1) as Lane;
     const add = (at: number, l: Lane, kind: Item['kind'], on: Fork | null = null) => this.items.push({ d: at, lane: l, kind, on });
@@ -208,7 +213,7 @@ export class Game {
     }
   }
 
-  private collide(from: number, to: number): number {
+  protected collide(from: number, to: number): number {
     let scale = 1;
     for (const i of this.items) {
       if (i.gone || i.d <= from || i.d > to) continue;
@@ -221,7 +226,7 @@ export class Game {
   }
 
   /** Once per quiet stretch, a speed camera worth sprinting for. */
-  private sprint(from: number, to: number) {
+  protected sprint(from: number, to: number) {
     const p = this.now;
     if (!this.trap && p?.kind === 'cruise' && !this.trapDone && this.t > p.secs * 0.35 && p.secs - this.t > 40) {
       const f = this.route.nextFork(to);

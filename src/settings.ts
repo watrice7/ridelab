@@ -3,7 +3,7 @@ import { createSavedStore } from './store';
 
 export interface Settings extends Athlete {
   hillFeel: number; battery: boolean; setUp: boolean; view: string; lastRoute: string;
-  mode: 'free' | 'game'; gameMins: number; gameLevel: 'easy' | 'normal' | 'hard'; sound: boolean;
+  mode: 'free' | 'game' | 'city'; gameMins: number; gameLevel: 'easy' | 'normal' | 'hard'; sound: boolean;
 }
 export const settings = createSavedStore<Settings>('ridelab.settings', {
   weightKg: 75, bikeKg: 8, lthr: 165, maxHr: 185, restHr: 55, ftp: [{ from: '2000-01-01', watts: 200 }],

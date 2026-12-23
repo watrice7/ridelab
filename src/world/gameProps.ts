@@ -3,6 +3,7 @@ import {
   Quaternion, SRGBColorSpace, Vector3, type Scene,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { CityView } from '../game/cityGame';
 import type { Item } from '../game/game';
 import type { Fork, Route } from './route';
 import { tinted, type Light } from './scenery';
@@ -11,6 +12,7 @@ import { tinted, type Light } from './scenery';
 export interface GameView {
   x: number; on: Fork | null; items: Item[]; trap: { from: number; to: number } | null;
   cops: { gap: number; cars: number } | null;
+  city?: CityView;
 }
 /** The rear camera only draws this layer, which leaves out trees and grass. */
 export const REAR = 1;
@@ -30,10 +32,10 @@ function sign(text: string, back: string, ink: string): MeshBasicMaterial {
   return new MeshBasicMaterial({ map: t });
 }
 /** Pickups glow in their own colour instead of taking the evening light. */
-const flat = (g: BufferGeometry, hex: string, l: Light) => { const o = tinted(g, hex, l); const c = new Color(hex); const a = o.getAttribute('color'); for (let i = 0; i < a.count; i++) a.setXYZ(i, c.r, c.g, c.b); return o; };
-const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: string, l: Light) => tinted(new BoxGeometry(w, h, d).translate(x, y, z), c, l);
+export const flat = (g: BufferGeometry, hex: string, l: Light) => { const o = tinted(g, hex, l); const c = new Color(hex); const a = o.getAttribute('color'); for (let i = 0; i < a.count; i++) a.setXYZ(i, c.r, c.g, c.b); return o; };
+export const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: string, l: Light) => tinted(new BoxGeometry(w, h, d).translate(x, y, z), c, l);
 
-function carGeometry(l: Light): BufferGeometry {
+export function carGeometry(l: Light): BufferGeometry {
   const p: BufferGeometry[] = [
     box(1.86, 0.62, 4.7, 0, 0.68, 0, '#20262c', l), box(1.88, 0.5, 1.7, 0, 0.7, -0.15, '#f4f6f7', l),
     box(1.56, 0.56, 2.1, 0, 1.24, -0.25, '#f4f6f7', l), box(1.44, 0.4, 2.14, 0, 1.26, -0.25, '#33485a', l),
@@ -43,7 +45,8 @@ function carGeometry(l: Light): BufferGeometry {
   for (const x of [-0.86, 0.86]) for (const z of [-1.45, 1.45]) p.push(tinted(new CylinderGeometry(0.34, 0.34, 0.24, 10).rotateZ(Math.PI / 2).translate(x, 0.34, z), '#14181b', l));
   return mergeGeometries(p);
 }
-function blockGeometry(l: Light): BufferGeometry {
+export const coinGeometry = (l: Light) => mergeGeometries([flat(new CylinderGeometry(0.42, 0.42, 0.1, 12).rotateX(Math.PI / 2), '#ffd23f', l), flat(new CylinderGeometry(0.24, 0.24, 0.12, 8).rotateX(Math.PI / 2), '#f0a400', l)]);
+export function blockGeometry(l: Light): BufferGeometry {
   const p = [box(0.1, 0.9, 0.5, -0.75, 0.45, 0, '#5c646a', l), box(0.1, 0.9, 0.5, 0.75, 0.45, 0, '#5c646a', l)];
   for (let i = 0; i < 6; i++) p.push(flat(new BoxGeometry(0.3, 0.34, 0.1).translate(-0.75 + i * 0.3, 0.92, -0.05), i % 2 ? '#fff4ea' : '#f0562c', l));
   return mergeGeometries(p);
@@ -66,9 +69,7 @@ export class GameProps {
       scene.add(x);
       return x;
     };
-    const coin = flat(new CylinderGeometry(0.42, 0.42, 0.1, 12).rotateX(Math.PI / 2), '#ffd23f', light);
-    const hole = flat(new CylinderGeometry(0.24, 0.24, 0.12, 8).rotateX(Math.PI / 2), '#f0a400', light);
-    this.coins = pool(mergeGeometries([coin, hole]), new MeshBasicMaterial({ vertexColors: true, color: '#ffffff' }), COINS);
+    this.coins = pool(coinGeometry(light), new MeshBasicMaterial({ vertexColors: true, color: '#ffffff' }), COINS);
     this.blocks = pool(blockGeometry(light), mat, BLOCKS);
     this.cars = pool(carGeometry(light), mat, CARS, true);
     this.gates = pool(gateGeometry(light), mat, 2);

@@ -4,6 +4,7 @@ A solo indoor cycling app for iPad and iPhone. It drives a Wahoo KICKR CORE, shi
 
 - **Ride** three generated 3D routes with 24 virtual gears, or let a workout set the resistance.
 - **Play Getaway**, a game where the cops chase you at a pace set from your own FTP. Steer for coins, take hard roads for double points and buy faster bikes.
+- **Play City Escape**, the same chase through a rainy night city where you choose the way at every junction.
 - **Train** with 12 built-in workouts, a ramp test, a 20-minute test, your own workouts and Zwift `.zwo` files.
 - **Analyse** every ride: load, intervals, zones, power curve, heart rate drift, W' balance, cadence and force, gear use. Trends cover fitness, fatigue, form, critical power and how much power you keep when tired.
 - **Import** your history from Strava, Garmin and Zwift. Rides that appear in more than one are kept once.
@@ -85,9 +86,23 @@ Choose **Getaway** on the Ride screen, then how long and how hard. After a warm-
 
 Afterwards the ride page compares you with the cops chase by chase, along with the usual analysis. Lower the difficulty if you have just come back to training, and stop if you feel unwell.
 
+## City Escape
+
+Choose **City Escape** on the Ride screen. The chases, bikes and difficulty work as in Getaway, but there is no fixed route: you pick left, straight or right at every junction, and the trainer follows the hills you choose. The map is the same every ride, so you can learn it.
+
+- **Choosing a turn.** The lane you are in at the junction is the way you go. Move with **Z** and **A** on the Click, or tap a street on the screen. The choice locks 10 m before the junction, and you start the next street in the middle lane.
+- **Points depend on the street.** Flat main streets pay normal points. Climbs, ramps and the night market pay double, and the steepest climbs pay triple. The buttons and the map use the same colours.
+- **Parcels.** Collect one at the orange light and take it to the blue one for 300 points, more on a harder street.
+- **Hideouts.** During a chase, reach the green light with at least 35 m between you and the cops and the chase is over.
+- **Roadblocks** close one way out of a junction during a chase. Riding through one costs you 25 m. There is always another way.
+- **Trams.** Between chases, beat one to the junction for 150 points or more.
+- **Traffic.** Taxis come towards you on the left. Dodging one late pays a little; hitting one costs speed.
+
+Reflections in the wet road are switched off in battery saver, and by themselves if the device cannot keep up.
+
 ## Click buttons
 
-| Button | Free ride | Getaway | Workout |
+| Button | Free ride | Getaway and City Escape | Workout |
 | --- | --- | --- | --- |
 | **+** | Harder gear | Harder gear | 2% harder |
 | **B** or **–** | Easier gear | Easier gear | 2% easier |
@@ -118,9 +133,10 @@ Desktop Chrome works with real devices over Web Bluetooth. **Devices, Use preten
 | `npm test` | Unit tests |
 | `npm run e2e` | Full rides in a browser with simulated devices |
 | `SHOTS=folder npx playwright test shots` | Screenshots of every screen |
+| `npm run dev`, then `/dev/city.html?i=5&j=3&dir=0&m=30` | Any spot in the city |
 | `npm run ios` | Build, copy into the iOS project and open Xcode |
 
-Code is split so each part can be tested alone: `src/ble` talks to devices, `src/engine` runs the ride, `src/game` holds the rules of Getaway, `src/world` draws it all, `src/analysis` is pure maths, `src/data` stores and imports, `src/ui` is the screens.
+Code is split so each part can be tested alone: `src/ble` talks to devices, `src/engine` runs the ride, `src/game` holds the rules of both games, `src/world` draws it all, `src/analysis` is pure maths, `src/data` stores and imports, `src/ui` is the screens.
 
 The repository is public. `.gitignore` blocks ride files, zips and backups; keep them out.
 

@@ -74,3 +74,19 @@ for (const size of ['ipad', 'phone', 'wide'] as const) {
     await page.waitForTimeout(3500); await snap(page, `${size}-game-chase`);
   });
 }
+for (const size of ['ipad', 'phone', 'wide'] as const) {
+  test(`city ${size}`, async ({ page }) => {
+    await setup(page, size, size === 'phone');
+    await page.evaluate(() => window.ridelabDevices.setSimulated(true));
+    await page.getByRole('radio', { name: 'City Escape' }).click();
+    await page.waitForTimeout(3000); await snap(page, `${size}-city-home`);
+    await page.getByRole('button', { name: 'Start the escape' }).click();
+    await page.waitForTimeout(2500);
+    // Software drawing is slow, so ask for the full picture each time.
+    const full = () => page.evaluate(() => { window.ridelabWorld.wet = true; });
+    await page.evaluate(() => { const r = window.ridelabRide; for (let i = 0; i < 130; i++) r.step(0.5); while (r.route.toJunction(r.store.get().distance) > 45 || r.route.toJunction(r.store.get().distance) < 25) r.step(0.2); r.take(1); });
+    await full(); await page.waitForTimeout(900); await snap(page, `${size}-city-turn`);
+    await page.evaluate(() => { const r = window.ridelabRide; while (!r.game.chasing) r.step(0.5); for (let i = 0; i < 12; i++) r.step(0.5); while (r.route.toJunction(r.store.get().distance) < 50) r.step(0.2); r.game.gap = 22; });
+    await full(); await page.waitForTimeout(900); await snap(page, `${size}-city-chase`);
+  });
+}

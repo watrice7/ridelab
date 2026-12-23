@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%}canvas{width:100%;height:100%;display:block}</style><canvas id="c"></canvas>
+<script type="module">
+// ?i=5&j=3&dir=0&m=30   Add &turn=1, &gap=30, &goal=drop, &tram=3, &taxi=1, &block=1, &x=-2.2, &view=side, &wet=0
+import '@fontsource/barlow-semi-condensed/latin-700.css';
+import { CityWorld } from '/src/world/cityWorld.ts';
+import { Trip, city } from '/src/world/city.ts';
+import { CityGame } from '/src/game/cityGame.ts';
+await document.fonts.load('700 20px "Barlow Semi Condensed"');
+const q = new URLSearchParams(location.search); const n = (k, d) => +(q.get(k) ?? d);
+const trip = new Trip({ i: n('i', 5), j: n('j', 3), dir: n('dir', 0) });
+const g = new CityGame(trip, { mins: 45, level: 'normal' }, 240, 83, 3);
+trip.choose(n('turn', 0));
+const e = city.end(trip.street);
+if (q.has('goal')) g.goal = { kind: q.get('goal'), ...e };
+if (q.has('tram')) g.tram = { ...e, axis: trip.street.dir % 2 ? 0 : 1, way: 1, in: n('tram') };
+if (q.has('taxi')) g.things.push({ street: trip.street, m: n('m', 30) + 22, lane: -1, kind: 'taxi' });
+if (q.has('block')) g.blocks = [q.get('block') === 'here' ? trip.street : trip.options(trip.street).at(-1).street];
+const t0 = performance.now(); const w = new CityWorld(document.getElementById('c'), trip); const built = performance.now() - t0;
+w.view = q.get('view') || 'chase'; if (q.has('wet')) w.wet = false; w.resize(innerWidth, innerHeight);
+if (q.has('gap')) w.rear = { x: innerWidth / 2 - 160, y: 16, w: 320, h: 120 };
+const s = { distance: n('m', 30) - 10, speed: 9, cadence: 88, power: 230, game: { x: n('x', 0), on: null, items: [], trap: null, cops: q.has('gap') ? { gap: n('gap'), cars: 2 } : null, city: g.view() } };
+for (let k = 0; k < 14; k++) { s.distance += 0.2; if (trip.advance(s.distance)) {} w.update(s, 0.033); }
+w.update(s, 0); w.render(16); window.w = w; window.stats = { ...w.stats(), built: built | 0 }; document.title = 'ready';
+</script>
