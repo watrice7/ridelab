@@ -23,14 +23,14 @@ jobs:
       - run: npm run e2e -- --trace off
 
   ios:
-    # Proves the iPhone and iPad app compiles. It is unsigned, so it cannot be installed from here.
+    # Proves the iPhone and iPad app compiles. It is unsigned, so nothing here can be installed as it is.
     # The second one is the newest Xcode that Intel Macs and macOS Sequoia can run.
     strategy:
       fail-fast: false
       matrix:
         include:
           - { mac: xcode-27, xcode: '' }
-          - { mac: macos-15-intel, xcode: /Applications/Xcode_26.3.app }
+          - { mac: macos-15-intel, xcode: /Applications/Xcode_26.3.app, pack: true }
           # Same Xcode, on a Mac quick enough to run the simulator.
           - { mac: macos-15, xcode: /Applications/Xcode_26.3.app, open: true }
     name: ios (${{ matrix.mac }})
@@ -52,6 +52,22 @@ jobs:
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
             -destination 'generic/platform=iOS' -derivedDataPath build/ios \
             CODE_SIGNING_ALLOWED=NO build | tail -n 150
+      # For iPads newer than the Xcode a Mac can run. It has no signature: whatever installs it signs it with your own Apple ID.
+      - name: Pack an unsigned app to install
+        if: matrix.pack
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/release \
+            CODE_SIGNING_ALLOWED=NO build | tail -n 30
+          mkdir -p out/Payload
+          cp -R build/release/Build/Products/Release-iphoneos/App.app out/Payload/
+          test -f out/Payload/App.app/public/index.html
+          lipo -archs out/Payload/App.app/App | grep arm64
+          (cd out && zip -qry RideLab.ipa Payload && ls -lh RideLab.ipa)
+      - if: matrix.pack
+        uses: actions/upload-artifact@v4
+        with: { name: RideLab-ipad-app, path: out/RideLab.ipa, if-no-files-found: error }
       - name: Open it in a simulated iPad
         if: matrix.open
         timeout-minutes: 12
