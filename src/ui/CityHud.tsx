@@ -23,10 +23,10 @@ export function cityTip(g: GameState, c: CityState): string {
 export function CityHud({ g, c, ride, rear }: { g: GameState; c: CityState; ride: Ride; rear: React.RefObject<HTMLDivElement | null> }) {
   const chase = g.part === 'chase';
   const tip = cityTip(g, c);
-  const headline = { warmup: `Warm up. Cops in ${clock(g.left)}`, cruise: `All clear. Recover for ${clock(g.left)}`, home: 'Spin easy to cool down', done: 'You made it. Keep riding, or pause to finish', chase: g.gap < 25 ? 'They are right behind you' : g.gap < 70 ? 'Keep above their pace' : 'You are pulling away' }[g.part];
+  const headline = { warmup: `Warm up. The gang shows up in ${clock(g.left)}`, cruise: `All clear. Recover for ${clock(g.left)}`, home: 'Spin easy to cool down', done: 'You made it. Keep riding, or pause to finish', chase: g.gap < 25 ? 'They are right behind you' : g.gap < 70 ? 'Keep above their pace' : 'You are pulling away' }[g.part];
   return (
     <>
-      {chase && <i className="heatglow" style={{ opacity: Math.max(0, Math.min(1, 1 - g.gap / 55)) }} />}
+      {chase && <i className="heatglow gang" style={{ opacity: Math.max(0, Math.min(1, 1 - g.gap / 55)) }} />}
       <div className="loot"><b data-testid="loot">{int(g.loot)}</b><span>in hand</span><b className="stash" data-testid="stash">{int(g.stash)}</b><span>stashed</span></div>
       <div className="gamebar">
         {chase && <div className="rear" ref={rear} aria-hidden="true" />}

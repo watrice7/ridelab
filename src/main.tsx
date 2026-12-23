@@ -3,6 +3,7 @@ import '@fontsource/barlow/latin-500.css';
 import '@fontsource/barlow/latin-600.css';
 import '@fontsource/barlow-semi-condensed/latin-600.css';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
+import '@fontsource/barlow-semi-condensed/latin-700-italic.css';
 import { createRoot } from 'react-dom/client';
 import { devices } from './ble/devices';
 import { App } from './ui/App';

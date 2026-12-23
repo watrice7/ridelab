@@ -4,6 +4,8 @@ import type { GameEvent } from './game';
 export class GameSound {
   private ctx?: AudioContext;
   private siren?: { osc: OscillatorNode; gain: GainNode };
+  /** What chases you: a siren, or motorbike engines. */
+  engines = false;
   private coin = 0;
 
   constructor() {
@@ -35,19 +37,21 @@ export class GameSound {
     else if (e === 'close') run([1320, 1760], 0.05, 0.12);
     else if (e === 'chase') run([392, 392, 523], 0.14, 0.22, 'square');
   }
-  /** Siren loudness follows how close they are. Null turns it off. */
+  /** How loud they are follows how close they are. Null turns it off. */
   chase(gap: number | null) {
     const c = this.ctx;
     if (!c || c.state !== 'running') return;
     if (gap === null) { if (this.siren) { this.siren.gain.gain.setTargetAtTime(0, c.currentTime, 0.2); this.siren.osc.stop(c.currentTime + 1); this.siren = undefined; } return; }
     if (!this.siren) {
       const osc = c.createOscillator(); const gain = c.createGain(); const lfo = c.createOscillator(); const depth = c.createGain();
-      osc.type = 'triangle'; osc.frequency.value = 800; lfo.frequency.value = 0.45; depth.gain.value = 260; gain.gain.value = 0;
+      gain.gain.value = 0;
+      if (this.engines) { osc.type = 'sawtooth'; osc.frequency.value = 92; lfo.frequency.value = 0.7; depth.gain.value = 16; } else { osc.type = 'triangle'; osc.frequency.value = 800; lfo.frequency.value = 0.45; depth.gain.value = 260; }
       lfo.connect(depth).connect(osc.frequency); osc.connect(gain).connect(c.destination);
       osc.onended = () => lfo.stop();
       osc.start(); lfo.start();
       this.siren = { osc, gain };
     }
+    if (this.engines) this.siren.osc.frequency.setTargetAtTime(92 + 60 * Math.max(0, 1 - gap / 90), c.currentTime, 0.5);
     this.siren.gain.gain.setTargetAtTime(0.008 + 0.07 * Math.max(0, 1 - gap / 90) ** 2, c.currentTime, 0.3);
   }
   close() { void this.ctx?.close().catch(() => {}); this.ctx = undefined; }

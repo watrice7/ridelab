@@ -31,7 +31,7 @@ export function Profile({ route, at, height = 56 }: { route: Route; at?: number;
 
 const NAMES: Record<Slot, string> = { trainer: 'Trainer', clickRight: 'Click', hr: 'Heart rate', clickLeft: 'Left Click' };
 
-export function RideHome({ workout, onClearWorkout, onStart, go }: { workout?: Workout; onClearWorkout(): void; onStart(r: Road): void; go(tab: string): void }) {
+export function RideHome({ workout, onClearWorkout, onStart, go }: { workout?: Workout; onClearWorkout(): void; onStart(r: Road): void; go(tab: string, kind?: string): void }) {
   const cfg = useStore(settings);
   const dev = useStore(devices.store);
   const inCity = cfg.mode === 'city' && !workout;
@@ -74,14 +74,14 @@ export function RideHome({ workout, onClearWorkout, onStart, go }: { workout?: W
               <h2>{workout.name}</h2>
               <p>{hours(totalSecs(workout))}{!workout.test && plan && `, load ${int(plan.tss)}`}. {workout.test ? workout.about : 'The trainer sets the resistance for you.'}</p>
               <WorkoutShape workout={workout} height={48} />
-              <button className="link" onClick={onClearWorkout}>Ride without a workout</button>
+              <div className="row tight"><button className="link" onClick={() => go('workouts', workout.custom ? undefined : workout.focus)}>Change workout</button><button className="link" onClick={onClearWorkout}>Ride without a workout</button></div>
             </>
           ) : (
             <>
               <div className="modes" role="radiogroup" aria-label="Kind of ride">{([['free', 'Free ride'], ['game', 'Getaway'], ['city', 'City Escape']] as const).map(([id, name]) => <button key={id} role="radio" aria-checked={cfg.mode === id} onClick={() => settings.set({ mode: id })}>{name}</button>)}</div>
               {game ? (
                 <>
-                  <p className="gameinfo">{inCity ? 'Deliver parcels, beat the tram, and lose the cops by outriding them or slipping into a hideout.' : 'The cops are behind you. Outride them, grab coins and take the hard roads for double points.'}</p>
+                  <p className="gameinfo">{inCity ? 'Deliver parcels, beat the tram, and shake off a gang on motorbikes by outriding them or slipping into a hideout.' : 'The cops are behind you. Outride them, grab coins and take the hard roads for double points.'}</p>
                   <div className="row tight">
                     <select id="game-mins" aria-label="How long" value={cfg.gameMins} onChange={(e) => settings.set({ gameMins: +e.target.value })}>{[15, 30, 45, 60].map((m) => <option key={m} value={m}>{m} minutes</option>)}</select>
                     <select id="game-level" aria-label="How hard" value={cfg.gameLevel} onChange={(e) => settings.set({ gameLevel: e.target.value as Level })}>{(Object.keys(LEVELS) as Level[]).map((l) => <option key={l} value={l}>{LEVELS[l].name}</option>)}</select>
@@ -90,8 +90,8 @@ export function RideHome({ workout, onClearWorkout, onStart, go }: { workout?: W
                 </>
               ) : (
                 <>
-                  <p>Hills change the resistance and you change the gears.</p>
-                  <button className="link" onClick={() => go('workouts')}>Choose a workout</button>
+                  <p>Just enjoy the road, or ride a workout on it:</p>
+                  <div className="kinds">{['Recovery', 'Endurance', 'Sweet spot', 'Threshold', 'VO2 max', 'Sprint'].map((k) => <button key={k} className={`chip ${k.replace(/\W/g, '')}`} onClick={() => go('workouts', k)}>{k}</button>)}<button className="chip" onClick={() => go('workouts')}>All workouts</button></div>
                 </>
               )}
             </>

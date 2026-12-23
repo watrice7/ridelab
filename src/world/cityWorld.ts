@@ -8,7 +8,7 @@ import { BLOCK_M, TRAM_MS, type CityView } from '../game/cityGame';
 import { city, headingOf, KERB, STEP, type Trip } from './city';
 import { facades, signs, skyline } from './cityArt';
 import { build, buildStreets, type Spot } from './cityBuild';
-import { blockGeometry, box, carGeometry, coinGeometry, flat, REAR } from './gameProps';
+import { blockGeometry, box, motorbikeGeometry, coinGeometry, flat, REAR } from './gameProps';
 import { hash } from './noise';
 import { tinted, type Light } from './scenery';
 import { Stage, type Look, type Rect, type WorldState } from './stage';
@@ -73,6 +73,7 @@ function glowPoints(n: number, m: ShaderMaterial) {
 }
 
 /** The night city: every street exists at once, and the rider picks the way through. */
+const AHEAD = new Vector3(0, 0, 1);
 export class CityWorld extends Stage {
   private pools: Pool[] = [];
   private art = signs();
@@ -85,7 +86,7 @@ export class CityWorld extends Stage {
   private pond = new WebGLRenderTarget(4, 4);
   private seenAt = { x: Infinity, z: Infinity };
   private sky: Mesh; private ring: Mesh; private rain: LineSegments;
-  private coins: InstancedMesh; private crates: InstancedMesh; private cops: InstancedMesh; private taxis: InstancedMesh; private arrows: InstancedMesh; private red: InstancedMesh; private blue: InstancedMesh;
+  private coins: InstancedMesh; private crates: InstancedMesh; private gang: InstancedMesh; private taxis: InstancedMesh; private arrows: InstancedMesh;
   private tram: Group; private beacon: Mesh; private parcel: Mesh; private lamp: Mesh;
   private m = new Matrix4(); private q = new Quaternion(); private p = new Vector3(); private one = new Vector3(1, 1, 1);
   /** Whether the road reflects the city. Turned off when frames run late. */
@@ -252,10 +253,8 @@ export class CityWorld extends Stage {
     const pool = (g: BufferGeometry, m: Material, n: number, rear = false, mirror = false) => { const x = new InstancedMesh(g, m, n); x.count = 0; x.frustumCulled = false; x.instanceMatrix.setUsage(DynamicDrawUsage); this.add(x, rear, mirror); return x; };
     this.coins = pool(coinGeometry(LIGHT), paint, 90, false, true);
     this.crates = pool(blockGeometry(LIGHT), paint, 40);
-    this.cops = pool(carGeometry(LIGHT), paint, 9, true, true);
+    this.gang = pool(motorbikeGeometry(LIGHT), paint, 9, true, true);
     this.taxis = pool(this.car('#e8b92e'), paint, 3, true, true);
-    this.red = pool(new BoxGeometry(0.6, 0.16, 0.3).translate(-0.36, 1.68, -0.25), new MeshBasicMaterial({ color: '#ff2a2a', fog: false }), 9, true, true);
-    this.blue = pool(new BoxGeometry(0.6, 0.16, 0.3).translate(0.36, 1.68, -0.25), new MeshBasicMaterial({ color: '#2a6bff', fog: false }), 9, true, true);
     const v = (x: number, z: number) => [x, 0, z]; const tri = [v(-0.75, 0), v(0, 1), v(0, 0.45), v(0, 1), v(0.75, 0), v(0, 0.45), v(-0.75, 0), v(0, 0.45), v(-0.75, -0.55), v(0.75, 0), v(0.75, -0.55), v(0, 0.45)].flat();
     const ag = new BufferGeometry(); ag.setAttribute('position', new BufferAttribute(new Float32Array(tri), 3));
     this.arrows = pool(ag, new MeshBasicMaterial({ color: '#ffffff', side: DoubleSide, transparent: true, opacity: 0.85, depthWrite: false }), 16);
@@ -330,7 +329,8 @@ export class CityWorld extends Stage {
     this.game(s);
   }
 
-  private put(pool: InstancedMesh, i: number, x: number, y: number, z: number, r: number) { pool.setMatrixAt(i, this.m.compose(this.p.set(x, y, z), this.q.setFromAxisAngle(UP, r), this.one)); }
+  private tip = new Quaternion();
+  private put(pool: InstancedMesh, i: number, x: number, y: number, z: number, r: number, lean = 0) { this.q.setFromAxisAngle(UP, r); if (lean) this.q.multiply(this.tip.setFromAxisAngle(AHEAD, lean)); pool.setMatrixAt(i, this.m.compose(this.p.set(x, y, z), this.q, this.one)); }
   private game(s: WorldState) {
     const v: CityView | undefined = s.game?.city;
     const glow: { x: number; y: number; z: number; size: number; colour: string }[] = [];
@@ -344,17 +344,20 @@ export class CityWorld extends Stage {
       else if (x.kind === 'crate' && b < 40) this.put(this.crates, b++, p.x, y, p.z, p.heading);
       else if (x.kind === 'taxi' && t < 3) { this.put(this.taxis, t++, p.x, y, p.z, p.heading + Math.PI); const [fx, fz] = STEP[x.street.dir]; for (const o of [-0.64, 0.64]) glow.push({ x: p.x - fx * 2.4 - fz * o, y: y + 0.78, z: p.z - fz * 2.4 + fx * o, size: 2.6, colour: '#ffe2a8' }); }
     }
-    const flash = Math.floor(this.time * 3) % 2 === 0; // slow enough to be safe for people sensitive to flashing
-    const police = (x: number, y: number, z: number, r: number) => {
-      for (const pool of [this.cops, this.red, this.blue]) this.put(pool, cop, x, y, z, r);
-      cop++;
-      glow.push({ x: x + (flash ? -0.36 : 0.36) * Math.cos(r), y: y + 1.8, z: z - (flash ? -0.36 : 0.36) * Math.sin(r), size: 6.5, colour: flash ? '#ff2a3c' : '#2f6bff' });
+    // The gang: motorbikes with one bright headlight each, weaving a little and leaning as they do.
+    const bike = (x: number, y: number, z: number, r: number, lean = 0) => {
+      this.put(this.gang, cop++, x, y, z, r, lean);
+      glow.push({ x: x + Math.sin(r) * 0.95 - Math.cos(r) * lean * 0.9, y: y + 0.95, z: z + Math.cos(r) * 0.95 + Math.sin(r) * lean * 0.9, size: 4.4, colour: '#fff0cf' });
+      glow.push({ x: x - Math.sin(r) * 0.95, y: y + 0.8, z: z - Math.cos(r) * 0.95, size: 1.3, colour: '#ff2030' });
     };
     const cops = s.game?.cops;
-    for (let i = 0; cops && i < Math.min(3, cops.cars); i++) { const d = s.distance - 8.5 - Math.max(0, cops.gap) - i * 9; const p = this.route.at(d); const o = i % 2 ? 1.7 : -1.3; police(p.x - Math.cos(p.heading) * o, this.route.height(d), p.z + Math.sin(p.heading) * o, p.heading); }
-    for (const k of (v?.blocks ?? []).slice(0, 3)) for (const o of [-2.6, 2.6]) { const p = city.at(k, BLOCK_M + 3, o); police(p.x, city.height(k, BLOCK_M + 3), p.z, p.heading + Math.PI / 2 + (o > 0 ? 0.25 : -0.25)); }
-    (this.red.material as MeshBasicMaterial).color.set(flash ? '#ff3b30' : '#4a1210'); (this.blue.material as MeshBasicMaterial).color.set(flash ? '#101c4a' : '#3b82ff');
-    this.coins.count = c; this.crates.count = b; this.taxis.count = t; this.cops.count = this.red.count = this.blue.count = cop;
+    for (let i = 0; cops && i < Math.min(5, cops.cars + 2); i++) {
+      const d = s.distance - 5.5 - Math.max(0, cops.gap) - i * 3.4; const p = this.route.at(d);
+      const sway = Math.sin(this.time * (0.9 + i * 0.13) + i * 2.1); const o = [-0.9, 1.3, 0.1, -2.1, 2.3][i] + sway * 0.55;
+      bike(p.x - Math.cos(p.heading) * o, this.route.height(d), p.z + Math.sin(p.heading) * o, p.heading, Math.cos(this.time * (0.9 + i * 0.13) + i * 2.1) * 0.13);
+    }
+    for (const k of (v?.blocks ?? []).slice(0, 2)) for (const o of [-2.4, 0, 2.4]) { if (cop >= 9) break; const p = city.at(k, BLOCK_M + 3, o); bike(p.x, city.height(k, BLOCK_M + 3), p.z, p.heading + Math.PI + o * 0.16); }
+    this.coins.count = c; this.crates.count = b; this.taxis.count = t; this.gang.count = cop;
 
     // Arrows on the road show the turn you are about to take.
     let a = 0;
@@ -383,7 +386,7 @@ export class CityWorld extends Stage {
       if (ok) { const x = city.xs[tram.i] + dx * far; const z = city.zs[tram.j] + dz * far; const y = city.height(st, m, false); this.tram.position.set(x, y, z); this.tram.rotation.y = headingOf(tram.axis ? 3 : 0); for (const e of [-5.7, 5.7]) glow.push({ x: x + dx * e, y: y + 1.4, z: z + dz * e, size: 7, colour: '#ffe9b8' }); glow.push({ x, y: y + 3.4, z, size: 13, colour: '#7a4a18' }); }
     }
     this.setGlows(this.live, glow.slice(0, 48));
-    for (const pool of [this.coins, this.crates, this.cops, this.taxis, this.red, this.blue, this.arrows]) pool.instanceMatrix.needsUpdate = true;
+    for (const pool of [this.coins, this.crates, this.gang, this.taxis, this.arrows]) pool.instanceMatrix.needsUpdate = true;
 
     if (s.game?.cops) {
       // Round a corner the rider cannot see the cops, so the camera waits at that corner and looks down their street.

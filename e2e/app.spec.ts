@@ -73,7 +73,7 @@ test('a ride survives the app being killed', async ({ page }) => {
   await page.reload();
   await expect(page.getByText('You have an unsaved ride')).toBeVisible();
   await page.getByRole('button', { name: 'Save it' }).click();
-  await expect(page.getByRole('heading', { name: 'Lakeside loop' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tuscan hills' })).toBeVisible();
   await expect(page.locator('.figures').first()).toContainText(/2:\d\d/);
   await page.reload();
   await expect(page.getByText('You have an unsaved ride')).toHaveCount(0);
@@ -152,9 +152,34 @@ test('build a workout and import a Zwift one', async ({ page }) => {
   await expect(page.getByRole('button', { name: /From Zwift/ })).toContainText('14 min');
 });
 
+test('the dashboard says what to do, and both styles work', async ({ page }) => {
+  await begin(page);
+  await tab(page, 'Ride');
+  await page.getByRole('button', { name: 'Threshold', exact: true }).click(); // from the start screen, straight to that kind
+  await expect(page.getByRole('button', { name: /^Threshold 5 × 5/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Easy spin/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Threshold 5 × 5/ }).click();
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await page.getByRole('radio', { name: 'Dolomite valley' }).click();
+  await page.getByRole('button', { name: 'Start riding' }).click();
+  await expect(page.getByTestId('time')).not.toHaveText('0:00');
+  await page.getByRole('button', { name: 'Skip step' }).click();
+  await expect(page.getByTestId('figure')).toHaveText(/^4:5\d$/);
+  await expect(page.getByText('Down to 115 W next, for 3 min')).toBeVisible();
+  const show = (power: number, stepAge = 30) => page.evaluate(([p, a]) => { const r = window.ridelabRide; r.step = () => {}; r.store.set({ power: p, power3: p, stepAge: a }); }, [power, stepAge]);
+  const dash = page.getByRole('region', { name: 'Dashboard' });
+  for (const style of ['corsa', 'tele']) {
+    await expect(dash).toHaveClass(new RegExp(style));
+    await show(150); await expect(page.getByTestId('say')).toHaveText('Add 80 W'); await expect(dash).toHaveAttribute('data-mood', 'push');
+    await show(231); await expect(page.getByTestId('say')).toHaveText('On target'); await expect(page.getByTestId('power')).toHaveText('231');
+    await show(290); await expect(page.getByTestId('say')).toHaveText('Back off 60 W');
+    await page.getByRole('button', { name: 'Change dashboard' }).click();
+  }
+});
+
 test('the world stays inside its drawing budget on every route', async ({ page }) => {
   await begin(page);
-  for (const route of ['Lakeside loop', 'Timber rollers', 'High pass']) {
+  for (const route of ['Tuscan hills', 'Dolomite valley', 'Lakeside loop', 'Timber rollers', 'High pass']) {
     await tab(page, 'Ride');
     await page.getByRole('radio', { name: route }).click();
     await page.getByRole('button', { name: 'Start riding' }).click();
@@ -180,7 +205,7 @@ test('getaway: steer, outrun the cops, get busted, finish and buy a bike', async
   await page.getByRole('radio', { name: 'Getaway' }).click();
   await page.getByLabel('How long').selectOption('15');
   await page.getByRole('button', { name: 'Start the getaway' }).click();
-  await expect(page.getByText('Warm up')).toBeVisible();
+  await expect(page.getByTestId('say')).toHaveText('Warm up');
   await expect(page.getByTestId('time')).not.toHaveText('0:00');
 
   const lane = () => page.evaluate(() => window.ridelabRide.game.lane);
@@ -225,7 +250,7 @@ test('the game stays inside the drawing budget', async ({ page }) => {
   await begin(page);
   await tab(page, 'Ride');
   await page.getByRole('radio', { name: 'Getaway' }).click();
-  await page.getByRole('radio', { name: 'High pass' }).click();
+  await page.getByRole('radio', { name: 'Tuscan hills' }).click(); // the busiest scenery
   await page.getByRole('button', { name: 'Start the getaway' }).click();
   await expect(page.getByTestId('time')).not.toHaveText('0:00');
   const worst = await page.evaluate(() => {
@@ -251,7 +276,7 @@ test('city escape: pick turns, deliver a parcel, get chased, hide and get paid',
   await expect(page.getByRole('radio', { name: 'High pass' })).toHaveCount(0);
   await page.getByLabel('How long').selectOption('15');
   await page.getByRole('button', { name: 'Start the escape' }).click();
-  await expect(page.getByText('Warm up')).toBeVisible();
+  await expect(page.getByTestId('say')).toHaveText('Warm up');
   await expect(page.getByTestId('time')).not.toHaveText('0:00');
   await expect(page.getByTestId('tip')).toContainText('Parcel');
 

@@ -27,6 +27,7 @@ export class CityGame extends Game {
   tram: Tram | null = null;
   blocks: Street[] = [];
   readonly seen = new Set<string>();
+  protected override words = { go: 'Motorbikes behind you. Go!', all: 'The whole gang is after you', caught: 'Caught' };
   private wasChasing = false;
   private more = { deliveries: 0, hideouts: 0, closeCalls: 0, trams: 0 };
 

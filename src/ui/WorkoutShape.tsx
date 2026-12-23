@@ -16,7 +16,8 @@ export function WorkoutShape({ workout, height = 90, at, ftpLine }: { workout: P
         const w = Math.max(1, (s.secs / total) * W - Math.min(2.5, (s.secs / total) * W * 0.2));
         t += s.secs;
         const [a, b] = s.kind === 'free' ? [0.6, 0.6] : [s.from, s.to];
-        return <path key={i} d={`M${x},${height}V${y(a)}L${x + w},${y(b)}V${height}Z`} fill={s.kind === 'free' ? 'var(--free)' : zoneColor(zoneOf((a + b) / 2, POWER_ZONES))} opacity={at === undefined || t > at ? 1 : 0.38} />;
+        const here = at !== undefined && at >= t - s.secs && at < t;
+        return <path key={i} className={here ? 'here' : undefined} d={`M${x},${height}V${y(a)}L${x + w},${y(b)}V${height}Z`} fill={s.kind === 'free' ? 'var(--free)' : zoneColor(zoneOf((a + b) / 2, POWER_ZONES))} opacity={at === undefined || here ? 1 : t > at ? 0.72 : 0.25} />;
       })}
       {ftpLine && <line x1={0} x2={W} y1={y(1)} y2={y(1)} className="ref" vectorEffect="non-scaling-stroke" />}
       {at !== undefined && <line x1={(at / total) * W} x2={(at / total) * W} y1={0} y2={height} className="now" vectorEffect="non-scaling-stroke" />}

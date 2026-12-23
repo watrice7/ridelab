@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { db } from '../data/db';
-import { LIBRARY, TESTS } from '../engine/library';
+import { LIBRARY, TESTS, TYPES } from '../engine/library';
 import { plannedLoad, totalSecs, type Step, type Workout } from '../engine/workout';
 import { parseZwo } from '../engine/zwo';
 import { currentFtp } from '../settings';
@@ -8,7 +8,11 @@ import { hours, int, span } from './format';
 import { toTop, useLive } from './hooks';
 import { WorkoutShape } from './WorkoutShape';
 
-export function Workouts({ onRide }: { onRide(w: Workout): void }) {
+const TIMES = [['Any length', 0, 1e9], ['Up to 40 min', 0, 2400], ['40 to 60 min', 2401, 3600], ['Over an hour', 3601, 1e9]] as const;
+
+export function Workouts({ type, onRide }: { type?: string; onRide(w: Workout): void }) {
+  const [kind, setKind] = useState(type ?? '');
+  const [time, setTime] = useState(0);
   const own = useLive(() => db.workouts.toArray()) ?? [];
   const [open, setOpen] = useState<Workout | null>(null);
   const [draft, setDraft] = useState<Workout | null>(null);
@@ -24,11 +28,12 @@ export function Workouts({ onRide }: { onRide(w: Workout): void }) {
   };
   if (draft) return <Builder start={draft} onClose={() => setDraft(null)} />;
   if (open) return <Detail w={open} onBack={() => { setOpen(null); toTop(); }} onRide={() => onRide(open)} onEdit={() => { setDraft({ ...open, id: open.custom ? open.id : crypto.randomUUID(), name: open.custom ? open.name : `${open.name} (my version)`, custom: true, test: undefined }); setOpen(null); toTop(); }} />;
-  const group = (title: string, list: Workout[]) => list.length > 0 && (
-    <section><h2>{title}</h2><ul className="cards">{list.map((w) => (
-      <li key={w.id}><button onClick={() => { setOpen(w); toTop(); }}><WorkoutShape workout={w} height={56} /><b>{w.name}</b><span>{w.focus}, {hours(totalSecs(w))}{!w.test && `, load ${int(plannedLoad(w).tss)}`}</span></button></li>
+  const fits = (w: Workout) => { const t = totalSecs(w); return t >= TIMES[time][1] && t <= TIMES[time][2]; };
+  const group = (title: string, all: Workout[], about?: string) => { const list = all.filter(fits); return list.length > 0 && (
+    <section key={title}><h2>{title}</h2>{about && <p className="quiet">{about}</p>}<ul className="cards">{list.map((w) => (
+      <li key={w.id}><button onClick={() => { setOpen(w); toTop(); }}><WorkoutShape workout={w} height={56} /><b>{w.name}</b><span>{hours(totalSecs(w))}{!w.test && `, load ${int(plannedLoad(w).tss)}`}</span></button></li>
     ))}</ul></section>
-  );
+  ); };
   return (
     <main className="page">
       <div className="titlebar"><h1>Workouts</h1><div className="row">
@@ -37,9 +42,14 @@ export function Workouts({ onRide }: { onRide(w: Workout): void }) {
         <input id="zwo-file" ref={file} type="file" multiple hidden accept=".zwo,.xml,application/octet-stream" onChange={(e) => { void load(e.target.files); e.target.value = ''; }} />
       </div></div>
       {msg && <p role="status">{msg}</p>}
-      {group('Find your FTP', TESTS)}
-      {group('Yours', own)}
-      {group('Library', LIBRARY)}
+      <div className="filters" role="group" aria-label="Kind of workout">
+        {['', 'Yours', ...TYPES.map((t) => t.focus), 'Test'].map((f) => (f !== 'Yours' || own.length > 0) && <button key={f} className={f ? `chip ${f.replace(/\W/g, '')}` : 'chip'} aria-pressed={kind === f} onClick={() => setKind(f)}>{f || 'All'}</button>)}
+        <select id="w-time" aria-label="How long" value={time} onChange={(e) => setTime(+e.target.value)}>{TIMES.map((t, i) => <option key={t[0]} value={i}>{t[0]}</option>)}</select>
+      </div>
+      {(!kind || kind === 'Yours') && group('Yours', own)}
+      {TYPES.map((t) => (!kind || kind === t.focus) && group(t.focus, LIBRARY.filter((w) => w.focus === t.focus), t.about))}
+      {(!kind || kind === 'Test') && group('Find your FTP', TESTS, 'Every target in the app is a share of your FTP. Test it again every month or two.')}
+      {![...own.filter(() => !kind || kind === 'Yours'), ...LIBRARY.filter((w) => !kind || w.focus === kind), ...(!kind || kind === 'Test' ? TESTS : [])].some(fits) && <p>No {kind === 'Test' ? 'tests' : `${kind.toLowerCase()} workouts`} of that length. Try another length, or build your own.</p>}
     </main>
   );
 }

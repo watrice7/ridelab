@@ -64,6 +64,8 @@ export class Game {
   stash = 0;
   trap: { from: number; to: number } | null = null;
   onEvent?: (e: GameEvent, text?: string) => void;
+  /** Who is chasing, in the game's own words. */
+  protected words = { go: 'Cops behind you. Go!', all: 'Every unit in town is after you', caught: 'Busted' };
   /** A chase ended: how long it was, what happened, and the power the cops averaged. */
   onChase?: (secs: number, label: string, watts: number) => void;
   private copSpeed = 0;
@@ -121,7 +123,7 @@ export class Game {
     const p = this.now;
     if (!p) { this.finishLine(); return; }
     p.secs += carry;
-    if (p.kind === 'chase') { this.gap = START_GAP; this.copSpeed = 0; this.copJoules = 0; this.onEvent?.('chase', p.stars > 3 ? 'Every unit in town is after you' : 'Cops behind you. Go!'); }
+    if (p.kind === 'chase') { this.gap = START_GAP; this.copSpeed = 0; this.copJoules = 0; this.onEvent?.('chase', p.stars > 3 ? this.words.all : this.words.go); }
     if (p.kind === 'home') this.onEvent?.('home', 'The hideout is close. Spin easy.');
   }
   private finishLine() {
@@ -164,7 +166,7 @@ export class Game {
       const lost = this.loot;
       this.loot = 0;
       this.copPace = Math.max(0.8, this.copPace - 0.06);
-      this.endChase('busted', 'busted', lost ? `Busted. They took ${lost.toLocaleString('en-GB')} points.` : 'Busted. Nothing on you this time.');
+      this.endChase('busted', 'busted', lost ? `${this.words.caught}. They took ${lost.toLocaleString('en-GB')} points.` : `${this.words.caught}. Nothing on you this time.`);
     }
   }
 

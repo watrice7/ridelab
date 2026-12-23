@@ -39,7 +39,8 @@ export function App() {
     void db.live.toArray().then((l) => setLost(l.sort((a, b) => b.updated - a.updated)[0] ?? null)).catch((e) => setError(`Your saved rides could not be opened: ${e.message}`));
     navigator.storage?.persist?.().catch(() => {});
   }, []);
-  const go = useCallback((t: string) => { setOpen(null); setTab(t); toTop(); }, []);
+  const [type, setType] = useState<string>();
+  const go = useCallback((t: string, kind?: string) => { setOpen(null); setTab(t); setType(kind); toTop(); }, []);
   const store = useCallback(async (r: RideResult) => {
     await saveRide(r.activity, r.streams);
     payIn(r.activity);
@@ -64,7 +65,7 @@ export function App() {
         )}
         {!cfg.setUp ? <Welcome /> : open ? <ActivityPage key={open.id} id={open.id} newFtp={open.newFtp} onBack={() => go('history')} onGarage={() => go('garage')} />
           : tab === 'ride' ? <RideHome workout={workout} onClearWorkout={() => setWorkout(undefined)} onStart={setRiding} go={go} />
-            : tab === 'garage' ? <Garage onBack={() => go('ride')} /> : tab === 'workouts' ? <Workouts onRide={(w) => { setWorkout(w); go('ride'); }} />
+            : tab === 'garage' ? <Garage onBack={() => go('ride')} /> : tab === 'workouts' ? <Workouts key={type} type={type} onRide={(w) => { setWorkout(w); go('ride'); }} />
               : tab === 'history' ? <History open={(id) => { setOpen({ id }); toTop(); }} />
                 : tab === 'trends' ? <Trends open={(id) => { setOpen({ id }); toTop(); }} />
                   : tab === 'devices' ? <Devices /> : <Settings />}

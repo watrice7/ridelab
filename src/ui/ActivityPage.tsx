@@ -111,7 +111,7 @@ function Loaded({ a, s, others, newFtp, onBack, onGarage }: { a: Activity; s: St
       </section>
 
       {laps.length > 0 && (
-        <section><h2>{a.game ? 'You against the cops' : 'Workout, planned and ridden'}</h2><div className="scroll"><table className="data"><thead><tr><th>{a.game ? 'Chase' : 'Step'}</th><th>Time</th><th>{a.game ? 'Cops' : 'Target'}</th><th>{a.game ? 'You' : 'Ridden'}</th><th>Result</th></tr></thead>
+        <section><h2>{a.game ? (a.routeId === 'city' ? 'You against the gang' : 'You against the cops') : 'Workout, planned and ridden'}</h2><div className="scroll"><table className="data"><thead><tr><th>{a.game ? 'Chase' : 'Step'}</th><th>Time</th><th>{a.game ? (a.routeId === 'city' ? 'Gang' : 'Cops') : 'Target'}</th><th>{a.game ? 'You' : 'Ridden'}</th><th>Result</th></tr></thead>
           <tbody>{laps.map((l, i) => <tr key={i} onClick={() => setSel([l.start, l.start + l.secs])}><td>{l.label ?? `Step ${i + 1}`}</td><td>{clock(l.secs)}</td><td>{l.target} W</td><td>{int(l.actual)} W</td><td>{l.verdict === 'on target' ? 'On target' : `${Math.abs(Math.round((l.ratio - 1) * 100))}% ${l.verdict}`}</td></tr>)}</tbody></table></div></section>
       )}
       {intervals.length > 0 && (

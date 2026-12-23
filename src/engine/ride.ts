@@ -10,6 +10,7 @@ import { Game, type GameEvent, type GamePlan, type GameState } from '../game/gam
 import { CityGame } from '../game/cityGame';
 import { Trip, type Turn } from '../world/city';
 import type { Road } from '../world/route';
+import { band } from './effort';
 import { GEARS, RatioEstimator, START_GEAR, TRAINER_CRR, trainerGrade } from './gears';
 import { CW, stepSpeed, totalMass } from './physics';
 import { WorkoutRunner, type Workout } from './workout';
@@ -19,7 +20,7 @@ export type Phase = 'ready' | 'riding' | 'paused' | 'finished';
 export interface RideState {
   phase: Phase; auto: boolean; elapsed: number; distance: number; speed: number; grade: number; climbed: number;
   power: number; power3: number; cadence: number; hr: number | null; gear: number; limited: boolean;
-  target: number | null; stepLeft: number; stepIndex: number; intensity: number; easing: boolean; workoutDone: boolean; laps: number;
+  target: number | null; stepLeft: number; stepAge: number; stepIndex: number; intensity: number; easing: boolean; workoutDone: boolean; laps: number;
   toast?: { text: string; at: number }; game?: GameState;
 }
 export interface RideResult { activity: Activity; streams: Streams; newFtp?: { watts: number; how: string } }
@@ -76,7 +77,7 @@ export class Ride {
     const gear = saved === null ? START_GEAR : Math.min(GEARS.length - 1, Math.max(0, Number(saved) || 0));
     this.store = createStore<RideState>({
       phase: 'ready', auto: false, elapsed: 0, distance: 0, speed: 0, grade: route.grade(0), climbed: 0, power: 0, power3: 0, cadence: 0, hr: null,
-      gear, limited: false, target: this.runner?.targetWatts ?? null, stepLeft: this.runner?.stepLeft ?? 0, stepIndex: 0,
+      gear, limited: false, target: this.runner?.targetWatts ?? null, stepLeft: this.runner?.stepLeft ?? 0, stepAge: 0, stepIndex: 0,
       intensity: 1, easing: false, workoutDone: false, laps: 0, game: this.game?.state(0),
     });
     this.offs.push(devices.onButton((b) => this.button(b)), devices.onTrainerReady(() => { this.sent = null; }));
@@ -201,10 +202,11 @@ export class Ride {
 
     if (this.runner && !this.runner.done) {
       const before = this.runner.index;
+      this.judge(dt, live.power);
       const say = this.runner.step.text?.find((x) => x.at >= this.runner!.t && x.at < this.runner!.t + dt);
       if (say) this.toast(say.msg);
       this.runner.tick(dt, live.power === null ? null : cadence);
-      if (this.runner.index !== before || this.runner.done) { this.markStep(); this.afterStep(); }
+      if (this.runner.index !== before || this.runner.done) { this.praise(before); this.markStep(); this.afterStep(); }
     }
     this.store.set({ speed, distance, climbed, grade: this.route.grade(distance, on), game: this.game?.state(distance), power, power3, cadence, hr: live.hr, elapsed: s.elapsed + dt });
     this.publish();
@@ -221,9 +223,29 @@ export class Ride {
     this.control();
   }
 
+  /** Seconds of this step that counted, and how many of them were on target. */
+  private aim = { secs: 0, hit: 0 };
+  private judge(dt: number, power: number | null) {
+    const goal = this.runner!.targetWatts;
+    if (goal === null || power === null || this.runner!.t < 5) return;
+    this.aim.secs += dt;
+    if (Math.abs(power - goal) <= band(goal)) this.aim.hit += dt;
+  }
+  /** A word after each interval that was hard enough to deserve one. */
+  private praise(index: number) {
+    const { secs, hit } = this.aim;
+    this.aim = { secs: 0, hit: 0 };
+    const step = this.workout!.steps[index];
+    if (secs < 20 || Math.max(step.from, step.to) < 0.85 || this.runner!.done) return;
+    const pct = Math.round((hit / secs) * 100);
+    this.toast(`${pct >= 90 ? 'Nailed it' : pct >= 70 ? 'Good work' : 'Done'}. On target for ${pct}% of that one`);
+  }
+  /** Power and target for the last `n` seconds, oldest first. */
+  trace(n: number) { return this.samples.slice(-n).map((s) => ({ power: s.power, target: s.target })); }
+
   private publish() {
     const r = this.runner;
-    if (r) this.store.set({ target: r.targetWatts, stepLeft: r.stepLeft, stepIndex: r.index, intensity: r.intensity, easing: r.easing, workoutDone: r.done });
+    if (r) this.store.set({ target: r.targetWatts, stepLeft: r.stepLeft, stepAge: r.t, stepIndex: r.index, intensity: r.intensity, easing: r.easing, workoutDone: r.done });
   }
   private markStep() {
     const n = this.samples.length;

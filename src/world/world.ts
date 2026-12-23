@@ -1,20 +1,20 @@
 import {
-  BackSide, BufferAttribute, BufferGeometry, Color, DirectionalLight, HemisphereLight, IcosahedronGeometry, InstancedMesh,
+  BackSide, type BufferGeometry, Color, DirectionalLight, HemisphereLight, IcosahedronGeometry, InstancedMesh,
   Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry,
   Vector3,
 } from 'three';
+import { landmarkGeometry, peaks, ridge } from './italy';
 import { hash } from './noise';
 export { VIEWS, type Look, type Quality, type View, type WorldState } from './stage';
 import { GameProps, REAR } from './gameProps';
 import { Stage, type Look, type WorldState } from './stage';
 import type { Route } from './route';
-import { bake, buildArch, buildRoad, buildTile, Ground, placeProps, propGeometry, TILE, type Light, type Prop, type PropKind } from './scenery';
+import { bake, buildArch, buildRoad, buildTile, Ground, placeProps, propGeometry, TILE, type Light, type Prop, type PropKind, STOCK } from './scenery';
 
 const VIEW_M = 1150;
 const NEAR_M = 300;
 const PROP_M = 620;
 const ROAD_CHUNK = 200;
-const MAX: Record<PropKind, number> = { pine: 1100, tree: 700, rock: 160, house: 60, tuft: 1500 };
 
 interface Tile { mesh: Mesh; fine: boolean; tx: number; tz: number; props?: Prop[] }
 
@@ -25,7 +25,8 @@ export class World extends Stage {
   private tiles = new Map<string, Tile>();
   private roads = new Map<number, Mesh>();
   private mat = new MeshBasicMaterial({ vertexColors: true });
-  private pools = {} as Record<PropKind, InstancedMesh>;
+  private pools: Partial<Record<PropKind, InstancedMesh>> = {};
+  private stock: Partial<Record<PropKind, number>>;
   private propsDirty = true;
   private backdrop: Mesh[] = [];
   private water?: Mesh;
@@ -63,8 +64,9 @@ export class World extends Stage {
       this.water.position.y = this.ground.water;
       this.scene.add(this.water);
     }
-    for (const k of Object.keys(MAX) as PropKind[]) {
-      const m = new InstancedMesh(propGeometry(k, this.light), this.mat, MAX[k]);
+    this.stock = STOCK[th.land ?? 'wild'];
+    for (const k of Object.keys(this.stock) as PropKind[]) {
+      const m = new InstancedMesh(propGeometry(k, this.light), this.mat, this.stock[k]!);
       m.frustumCulled = false;
       m.count = 0;
       this.pools[k] = m;
@@ -80,7 +82,7 @@ export class World extends Stage {
       cc.setXYZ(i, mix.r, mix.g, mix.b);
     }
     this.clouds = new InstancedMesh(puff, new MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.9 }), 60);
-    if (route.forks.length) (this.clouds.material as MeshBasicMaterial).color.set('#f3b7a0');
+    if (route.forks.length || th.land === 'toscana') (this.clouds.material as MeshBasicMaterial).color.set(route.forks.length ? '#f3b7a0' : '#fff0da');
     this.clouds.frustumCulled = false;
     const m = new Matrix4();
     for (let i = 0; i < 60; i++) {
@@ -92,28 +94,27 @@ export class World extends Stage {
       this.clouds.setMatrixAt(i, m);
     }
     this.scene.add(this.clouds, this.rider.group, new Mesh(buildArch(route, this.light), this.mat));
+    for (const m of this.ground.landmarks) this.scene.add(new Mesh(landmarkGeometry(m, this.ground.height(m.x, m.z), this.light, route.def.seed), this.mat));
     if (route.forks.length) this.props = new GameProps(this.scene, route, this.light, this.mat);
   }
 
-  /** Two rings of distant hills that travel with the camera. */
+  /** The skyline: layers of distant country that travel with the camera. */
   private addBackdrop() {
     const { theme, seed } = this.route.def;
-    for (const [i, r] of [1900, 1500].entries()) {
-      const pos: number[] = [];
-      const N = 90;
-      const top = (k: number) => (i ? 60 : 130) + hash(k % N, i, seed) * (theme.hills * (i ? 1.1 : 2.4)) * (k % 2 ? 1 : 0.45);
-      for (let k = 0; k < N; k++) {
-        const a = (k / N) * Math.PI * 2; const b = ((k + 1) / N) * Math.PI * 2;
-        const [ax, az, bx, bz] = [Math.cos(a) * r, Math.sin(a) * r, Math.cos(b) * r, Math.sin(b) * r];
-        pos.push(ax, -400, az, bx, -400, bz, ax, top(k), az, bx, -400, bz, bx, top(k + 1), bz, ax, top(k), az);
-      }
-      const g = new BufferGeometry();
-      g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-      const m = new Mesh(g, new MeshBasicMaterial({ color: theme.far[1 - i], fog: false, side: 2, depthWrite: false }));
-      m.renderOrder = -1;
-      m.frustumCulled = false;
-      this.backdrop.push(m);
-      this.scene.add(m);
+    const add = (g: BufferGeometry, m: MeshBasicMaterial, order: number) => {
+      const x = new Mesh(g, m); x.renderOrder = order; x.frustumCulled = false; this.backdrop.push(x); this.scene.add(x);
+    };
+    const flat = (c: Color | string) => new MeshBasicMaterial({ color: c, fog: false, side: 2, depthWrite: false });
+    const h = theme.hills;
+    if (theme.peaks) {
+      const lit = () => new MeshBasicMaterial({ vertexColors: true, fog: false, side: 2 });
+      const haze = new Color(theme.fog);
+      add(peaks(1560, theme.peaks, seed, haze, 0.3, this.light), lit(), -1);
+      add(ridge(1480, 25, 45 + h, seed + 4), flat(new Color(theme.far[0]).lerp(new Color(theme.grass[2]), 0.35)), -1);
+    } else {
+      add(ridge(1950, 90, 130 + h * 2.6, seed), flat(theme.far[1]), -1.5);
+      add(ridge(1700, 45, 75 + h * 1.7, seed + 5), flat(new Color(theme.far[1]).lerp(new Color(theme.far[0]), 0.55)), -1.3);
+      add(ridge(1480, 15, 32 + h, seed + 9), flat(theme.far[0]), -1.1);
     }
     this.sky.renderOrder = -2;
     this.sky.frustumCulled = false;
@@ -182,21 +183,21 @@ export class World extends Stage {
 
   private fillProps(x: number, z: number) {
     this.propsDirty = false;
-    const n: Record<PropKind, number> = { pine: 0, tree: 0, rock: 0, house: 0, tuft: 0 };
+    const n: Partial<Record<PropKind, number>> = {};
     const m = new Matrix4(); const q = new Quaternion(); const up = new Vector3(0, 1, 0); const c = new Color();
     const near = [...this.tiles.values()].filter((t) => t.props)
       .sort((a, b) => Math.hypot((a.tx + 0.5) * TILE - x, (a.tz + 0.5) * TILE - z) - Math.hypot((b.tx + 0.5) * TILE - x, (b.tz + 0.5) * TILE - z));
     for (const t of near) for (const p of t.props!) {
       // Nearest first, so in the game it is only the farthest trees that make way for the rear camera.
-      if (n[p.kind] >= MAX[p.kind] * (this.props ? 0.55 : 1)) continue;
+      const i = n[p.kind] ?? 0; const pool = this.pools[p.kind];
+      if (!pool || i >= this.stock[p.kind]! * (this.props ? 0.55 : 1)) continue;
       m.compose(new Vector3(p.x, p.y, p.z), q.setFromAxisAngle(up, p.r), new Vector3(p.s, p.s, p.s));
-      this.pools[p.kind].setMatrixAt(n[p.kind], m);
-      this.pools[p.kind].setColorAt(n[p.kind], c.setScalar(p.tint));
-      n[p.kind]++;
+      pool.setMatrixAt(i, m);
+      pool.setColorAt(i, c.setScalar(p.tint));
+      n[p.kind] = i + 1;
     }
-    for (const k of Object.keys(n) as PropKind[]) {
-      const pool = this.pools[k];
-      pool.count = n[k];
+    for (const [k, pool] of Object.entries(this.pools) as [PropKind, InstancedMesh][]) {
+      pool.count = n[k] ?? 0;
       pool.instanceMatrix.needsUpdate = true;
       if (pool.instanceColor) pool.instanceColor.needsUpdate = true;
     }

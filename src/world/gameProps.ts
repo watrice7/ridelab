@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry,
+  BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry,
   Quaternion, SRGBColorSpace, Vector3, type Scene,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -43,6 +43,26 @@ export function carGeometry(l: Light): BufferGeometry {
   ];
   for (const x of [-0.66, 0.66]) p.push(flat(new BoxGeometry(0.34, 0.18, 0.06).translate(x, 0.78, 2.36), '#fff6d8', l));
   for (const x of [-0.86, 0.86]) for (const z of [-1.45, 1.45]) p.push(tinted(new CylinderGeometry(0.34, 0.34, 0.24, 10).rotateZ(Math.PI / 2).translate(x, 0.34, z), '#14181b', l));
+  return mergeGeometries(p);
+}
+/** A motorbike and its rider in black leather and a red bandana, facing +Z. */
+export function motorbikeGeometry(l: Light): BufferGeometry {
+  const p: BufferGeometry[] = [];
+  const rod = (a: [number, number, number], b: [number, number, number], r: number, c: string) => {
+    const from = new Vector3(...a); const d = new Vector3(...b).sub(from); const g = new CylinderGeometry(r, r, d.length(), 6);
+    g.applyMatrix4(new Matrix4().compose(from.clone().addScaledVector(d, 0.5), new Quaternion().setFromUnitVectors(UP, d.clone().normalize()), new Vector3(1, 1, 1)));
+    p.push(tinted(g, c, l));
+  };
+  for (const z of [-0.72, 0.78]) { p.push(tinted(new CylinderGeometry(0.34, 0.34, 0.16, 12).rotateZ(Math.PI / 2).translate(0, 0.34, z), '#15171c', l)); p.push(tinted(new CylinderGeometry(0.2, 0.2, 0.18, 8).rotateZ(Math.PI / 2).translate(0, 0.34, z), '#aab3bd', l)); }
+  p.push(box(0.3, 0.36, 0.62, 0, 0.5, 0.02, '#8b949e', l), box(0.34, 0.26, 0.6, 0, 0.88, 0.22, '#d0242c', l), box(0.28, 0.12, 0.72, 0, 0.84, -0.42, '#22252c', l), box(0.2, 0.1, 0.5, 0, 0.72, -0.85, '#d0242c', l));
+  for (const x of [-0.11, 0.11]) rod([x, 0.34, 0.78], [x, 1.02, 0.5], 0.035, '#c3cad1');
+  for (const x of [-0.17, 0.17]) rod([x, 0.36, 0.1], [x, 0.42, -0.95], 0.055, '#c3cad1');
+  rod([-0.38, 1.12, 0.42], [0.38, 1.12, 0.42], 0.03, '#15171c');
+  p.push(flat(new CylinderGeometry(0.12, 0.12, 0.08, 10).rotateX(Math.PI / 2).translate(0, 0.98, 0.66), '#fffbe6', l), flat(new BoxGeometry(0.2, 0.07, 0.05).translate(0, 0.8, -1.1), '#ff2233', l));
+  // The rider
+  rod([0, 0.95, -0.32], [0, 1.44, -0.12], 0.2, '#30343d');
+  for (const x of [-1, 1]) { rod([x * 0.2, 1.4, -0.1], [x * 0.35, 1.14, 0.38], 0.065, '#30343d'); rod([x * 0.13, 0.93, -0.3], [x * 0.24, 0.8, 0.16], 0.09, '#3c4658'); rod([x * 0.24, 0.8, 0.16], [x * 0.24, 0.42, -0.08], 0.07, '#3c4658'); }
+  p.push(tinted(new IcosahedronGeometry(0.17, 1).translate(0, 1.66, -0.03), '#1d2027', l), box(0.25, 0.12, 0.12, 0, 1.6, 0.11, '#d0242c', l));
   return mergeGeometries(p);
 }
 export const coinGeometry = (l: Light) => mergeGeometries([flat(new CylinderGeometry(0.42, 0.42, 0.1, 12).rotateX(Math.PI / 2), '#ffd23f', l), flat(new CylinderGeometry(0.24, 0.24, 0.12, 8).rotateX(Math.PI / 2), '#f0a400', l)]);

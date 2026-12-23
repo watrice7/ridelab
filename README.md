@@ -2,10 +2,10 @@
 
 A solo indoor cycling app for iPad and iPhone. It drives a Wahoo KICKR CORE, shifts with a Zwift Click v2, reads any Bluetooth heart rate strap, and puts most of its effort into analysis.
 
-- **Ride** three generated 3D routes with 24 virtual gears, or let a workout set the resistance.
+- **Ride** five generated 3D routes with 24 virtual gears, or let a workout set the resistance. Two are Italian: evening light over Tuscan vineyards and hilltop villages, and an easy valley under the Dolomites.
 - **Play Getaway**, a game where the cops chase you at a pace set from your own FTP. Steer for coins, take hard roads for double points and buy faster bikes.
-- **Play City Escape**, the same chase through a rainy night city where you choose the way at every junction.
-- **Train** with 12 built-in workouts, a ramp test, a 20-minute test, your own workouts and Zwift `.zwo` files.
+- **Play City Escape**, a gang on motorbikes after you through a rainy night city, where you choose the way at every junction.
+- **Train** with 23 built-in workouts sorted by kind, from recovery to sprints, a ramp test, a 20-minute test, your own workouts and Zwift `.zwo` files.
 - **Analyse** every ride: load, intervals, zones, power curve, heart rate drift, W' balance, cadence and force, gear use. Trends cover fitness, fatigue, form, critical power and how much power you keep when tired.
 - **Import** your history from Strava, Garmin and Zwift. Rides that appear in more than one are kept once.
 
@@ -73,6 +73,14 @@ If something is wrong, open **Devices, Bluetooth log** and tap **Share** straigh
 
 Zwift locks the Click v2 to its own app, so it can go quiet elsewhere. Connect it in Zwift, use it for a few minutes, then close Zwift completely. People report that this lasts about a day. RideLab does not bypass the lock. The shift buttons on screen always work.
 
+## The dashboard
+
+It tells you one thing at a time: hold it there, add 40 W, back off 20 W, more power. The big countdown runs to the next change in a workout, with what comes next beside it. On a free ride it counts down to the top of the climb you are on, or to the next one.
+
+- **Lights:** blue means under your target, green means on it, red means over.
+- **Edges** glow orange on hard intervals and pulse red when you are going very hard, or when whoever is chasing you is close and you are riding slower than they are. The pulse is about once a second, and stays off if your device is set to reduce motion.
+- **Two styles.** *Corsa* is a sports-car dial in watts with your target marked on it. *Diretta* looks like TV race graphics, with your last 90 seconds drawn against the target. Switch with the dial button at the top right while riding, or in Settings.
+
 ## Getaway
 
 Choose **Getaway** on the Ride screen, then how long and how hard. After a warm-up, the cops come after you several times, with a recovery between chases and a cool-down at the end.
@@ -88,12 +96,12 @@ Afterwards the ride page compares you with the cops chase by chase, along with t
 
 ## City Escape
 
-Choose **City Escape** on the Ride screen. The chases, bikes and difficulty work as in Getaway, but there is no fixed route: you pick left, straight or right at every junction, and the trainer follows the hills you choose. The map is the same every ride, so you can learn it.
+Choose **City Escape** on the Ride screen. A motorbike gang chases you instead of the cops. The chases, bikes and difficulty work as in Getaway, but there is no fixed route: you pick left, straight or right at every junction, and the trainer follows the hills you choose. The map is the same every ride, so you can learn it.
 
 - **Choosing a turn.** The lane you are in at the junction is the way you go. Move with **Z** and **A** on the Click, or tap a street on the screen. The choice locks 10 m before the junction, and you start the next street in the middle lane.
 - **Points depend on the street.** Flat main streets pay normal points. Climbs, ramps and the night market pay double, and the steepest climbs pay triple. The buttons and the map use the same colours.
 - **Parcels.** Collect one at the orange light and take it to the blue one for 300 points, more on a harder street.
-- **Hideouts.** During a chase, reach the green light with at least 35 m between you and the cops and the chase is over.
+- **Hideouts.** During a chase, reach the green light with at least 35 m between you and the gang and the chase is over.
 - **Roadblocks** close one way out of a junction during a chase. Riding through one costs you 25 m. There is always another way.
 - **Trams.** Between chases, beat one to the junction for 150 points or more.
 - **Traffic.** Taxis come towards you on the left. Dodging one late pays a little; hitting one costs speed.

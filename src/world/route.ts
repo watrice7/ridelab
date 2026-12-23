@@ -1,7 +1,12 @@
+/** What the country is planted and built with. */
+export type Land = 'wild' | 'toscana' | 'alpi';
 export interface Theme {
   sky: [string, string]; fog: string; sun: [number, number, number]; light: string; shade: string;
   grass: string[]; rock: string; snowAbove?: number; far: [string, string];
   hills: number; lake: boolean; trees: number; pines: number; water: string;
+  land?: Land; verge?: string;
+  /** Extra height of the valley sides, and of the mountains on the skyline. */
+  walls?: number; peaks?: number;
 }
 export interface RouteDef {
   id: string; name: string; about: string; km: number; seed: number;
@@ -17,6 +22,28 @@ export interface RouteDef {
 export interface Fork { from: number; to: number; rise: number; side: 1 | -1 }
 
 export const ROUTES: RouteDef[] = [
+  {
+    id: 'toscana', name: 'Tuscan hills', about: 'Vineyards, sunflowers and hilltop villages in the evening sun', km: 14, seed: 58,
+    shape: [[2, 0.18, 0.9], [3, 0.1, 3.4], [5, 0.06, 1.1], [8, 0.026, 2.8], [13, 0.009, 0.4]],
+    profile: [[0, 0], [1.1, 10], [2, 38], [3, 16], [4.1, 26], [5.2, 64], [6.3, 40], [7.3, 50], [8.5, 22], [9.6, 46], [10.7, 18], [12, 26], [13.1, 6], [14, 0]],
+    forks: [[0.9, 800, 20, 1], [3.4, 850, 22, -1], [6.4, 850, 24, 1], [9.8, 850, 22, -1], [12.2, 800, 20, 1]],
+    theme: {
+      sky: ['#2a7bcb', '#ffe2b6'], fog: '#f8dfb8', sun: [-0.62, 0.46, 0.38], light: '#ffe4b0', shade: '#8a89a8',
+      grass: ['#a8b464', '#bdbb6c', '#94a857'], rock: '#c7a97e', far: ['#9fa9bd', '#cdbfb4'],
+      hills: 46, lake: false, trees: 0, pines: 0, water: '#5d8794', land: 'toscana', verge: '#d8c69c',
+    },
+  },
+  {
+    id: 'dolomiti', name: 'Dolomite valley', about: 'An easy road through alpine meadows under giant pale peaks', km: 15.5, seed: 74,
+    shape: [[2, 0.22, 0.3], [3, 0.08, 1.7], [5, 0.045, 4.4], [9, 0.018, 0.7], [14, 0.008, 2.6]],
+    profile: [[0, 0], [1.5, 18], [3, 44], [4.4, 62], [5.6, 96], [7, 118], [8.2, 104], [9.6, 116], [11, 78], [12.6, 40], [14.2, 14], [15.5, 0]],
+    forks: [[1.2, 800, 20, 1], [3.8, 850, 20, -1], [7, 850, 24, 1], [10.2, 850, 22, -1], [13, 800, 20, 1]],
+    theme: {
+      sky: ['#2c74bd', '#dcecf5'], fog: '#d5e4ec', sun: [0.55, 0.52, -0.4], light: '#fff2dc', shade: '#6a7fa6',
+      grass: ['#84b257', '#98bd60', '#72a34e'], rock: '#b8aca0', snowAbove: 420, far: ['#9db4cb', '#c4d3de'],
+      hills: 34, lake: false, trees: 0, pines: 0, water: '#4bb0b5', land: 'alpi', walls: 210, peaks: 620,
+    },
+  },
   {
     id: 'lake', name: 'Lakeside loop', about: 'Flat, fast and good for intervals', km: 6.2, seed: 11,
     shape: [[2, 0.16, 0.4], [3, 0.08, 2.1], [5, 0.035, 4.0], [7, 0.014, 1.2]],
@@ -47,7 +74,7 @@ export const ROUTES: RouteDef[] = [
     theme: {
       sky: ['#2f6db3', '#cfe2ee'], fog: '#c6d8e4', sun: [0.35, 0.75, -0.45], light: '#fffaf0', shade: '#5f7799',
       grass: ['#7f9a57', '#8f9f62', '#6c8850'], rock: '#8d8f93', snowAbove: 440, far: ['#7f9ab6', '#b9cbd9'],
-      hills: 120, lake: false, trees: 0.2, pines: 0.7, water: '#4b87a5',
+      hills: 120, lake: false, trees: 0.2, pines: 0.7, water: '#4b87a5', land: 'alpi', peaks: 520,
     },
   },
 ];
@@ -256,3 +283,22 @@ export const atDusk = (d: RouteDef): RouteDef => ({
   theme: { ...d.theme, sky: ['#2c3566', '#f0946b'], fog: '#c48a86', sun: [d.theme.sun[0] * 1.5, 0.3, d.theme.sun[2] * 1.5], light: '#ffc08a', shade: '#666a9e', far: ['#5b5a86', '#8d7391'], water: '#7a6f95' },
 });
 export const getRoute = (id: string, game = false) => { const d = ROUTES.find((r) => r.id === id) ?? ROUTES[0]; return game ? new Route(atDusk(d), true) : new Route(d); };
+
+/** The hill you are on, or the next one within 5 km: metres to its foot (0 once on it), to its top, and how steep it is. */
+export function climbAhead(r: Road, d: number): { in: number; left: number; grade: number; done: number } | null {
+  const S = 25; const steep = (x: number) => (r.height(x + S) - r.height(x)) / S;
+  let foot = d; const far = d + 5000;
+  while (foot < far) {
+    if (steep(foot) < 0.018) { foot += S; continue; }
+    // Carry on over flat spots shorter than 150 m, so a climb reads as one climb.
+    let top = foot; for (let x = foot, flat = 0; flat < 150 && x - foot < 15_000; x += S) { if (steep(x) > 0.008) { flat = 0; top = x + S; } else flat += S; }
+    const up = r.height(top) - r.height(foot);
+    if (up < 12 && foot > d) { foot = top + S; continue; }
+    if (foot > d + S) return { in: foot - d, left: top - foot, grade: (up / (top - foot)) * 100, done: 0 };
+    let start = foot; while (start > d - 12_000 && steep(start - S) > 0.008) start -= S;
+    const left = top - d;
+    if (left <= S) { foot = top + S; continue; }
+    return { in: 0, left, grade: ((r.height(top) - r.height(d)) / left) * 100, done: (d - start) / (top - start) };
+  }
+  return null;
+}

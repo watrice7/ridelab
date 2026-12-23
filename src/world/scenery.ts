@@ -3,16 +3,26 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { fbm, hash } from './noise';
-import type { Fork, Route } from './route';
+import { alpi, field, italianGeometry, landmarks, toscana, type Landmark } from './italy';
+import type { Fork, Land, Route } from './route';
 
 export const TILE = 240;
 export const ROAD_HALF = 3.6;
-export type PropKind = 'pine' | 'tree' | 'rock' | 'house' | 'tuft';
+export type PropKind = 'pine' | 'tree' | 'rock' | 'house' | 'tuft' | 'cypress' | 'olive' | 'vine' | 'sunflower' | 'wheat' | 'poppy' | 'bale' | 'farm' | 'chalet' | 'flower' | 'cow';
+/** What each kind of country is made of, and the most of each to draw. */
+export const STOCK: Record<Land, Partial<Record<PropKind, number>>> = {
+  wild: { pine: 1100, tree: 700, rock: 160, house: 60, tuft: 1500 },
+  toscana: { cypress: 420, olive: 380, vine: 720, sunflower: 180, wheat: 700, poppy: 180, tree: 130, bale: 60, farm: 26, rock: 20, tuft: 420 },
+  alpi: { pine: 900, flower: 420, tuft: 620, rock: 170, chalet: 36, cow: 40, tree: 90 },
+};
 export interface Prop { kind: PropKind; x: number; y: number; z: number; s: number; r: number; tint: number }
 
 export class Ground {
   readonly water: number;
-  constructor(readonly route: Route) { this.water = -3.2; }
+  readonly landmarks: Landmark[];
+  constructor(readonly route: Route) { this.water = -3.2; this.landmarks = landmarks(route); }
+  /** Roughly how far the nearest bit of road is, at any distance. */
+  away(x: number, z: number) { const c = this.route.coarse; let near = Infinity; for (let i = 0; i < c.length; i += 3) near = Math.min(near, (c[i] - x) ** 2 + (c[i + 1] - z) ** 2); return Math.sqrt(near); }
 
   height(x: number, z: number): number {
     const { theme, seed } = this.route.def;
@@ -29,6 +39,8 @@ export class Ground {
     const away = Math.sqrt(near);
     const rise = smooth(20, 420, away);
     let y = base + (fbm(x / 210, z / 210, seed) - 0.42) * theme.hills * rise * 1.7 + (fbm(x / 46, z / 46, seed + 3) - 0.5) * 7 * smooth(15, 90, away);
+    if (theme.walls) y += theme.walls * smooth(140, 640, away) * (0.55 + fbm(x / 320, z / 320, seed + 50) * 0.9);
+    for (const m of this.landmarks) { const d = Math.hypot(m.x - x, m.z - z); if (d < m.radius) y += (this.crown(m, base) - y) * smooth(m.radius, m.radius * 0.24, d); }
     if (theme.lake) {
       const o = this.route.outside(x, z);
       if (o < 0) y = Math.min(y, base + (this.water - 5 - base) * smooth(26, 95, -o) + 0.5);
@@ -38,6 +50,8 @@ export class Ground {
     if (n) y = (n.h - 0.5) + (y - (n.h - 0.5)) * smooth(15, 40, n.dist);
     return y;
   }
+  /** The level a village stands on. */
+  private crown(m: Landmark, base: number) { return base + m.rise; }
 }
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -99,7 +113,9 @@ export function buildTile(ground: Ground, tx: number, tz: number, cells: number,
   const sand = new Color('#d9cba0');
   bake(g, (x, y, z, ny, out) => {
     const k = fbm(x / 60, z / 60, seed + 21);
-    out.copy(grass[k < 0.42 ? 0 : k < 0.58 ? 1 : 2]).multiplyScalar(0.94 + hash(x * 10, z * 10, seed) * 0.12);
+    out.copy(grass[k < 0.42 ? 0 : k < 0.58 ? 1 : 2]);
+    if (theme.land === 'toscana' && (ground.route.nearest(x, z)?.dist ?? 99) > 11) { const f = field(x, z, seed); if (f.edge > 3) out.set(f.colour); }
+    out.multiplyScalar(0.94 + hash(x * 10, z * 10, seed) * 0.12);
     if (ny < 0.8) out.lerp(rock, Math.min(1, (0.8 - ny) * 6));
     if (theme.snowAbove && y > theme.snowAbove + (k - 0.5) * 120 && ny > 0.7) out.copy(snow);
     if (theme.lake && y < ground.water + 1.6) out.copy(sand);
@@ -114,6 +130,8 @@ export function buildTile(ground: Ground, tx: number, tz: number, cells: number,
 export function placeProps(ground: Ground, tx: number, tz: number): Prop[] {
   const { theme, seed } = ground.route.def;
   const out: Prop[] = [];
+  if (theme.land === 'toscana') { toscana(ground, tx, tz, out); return out; }
+  if (theme.land === 'alpi') { alpi(ground, tx, tz, out); return out; }
   for (let k = 0; k < 95; k++) {
     const x = (tx + hash(k, tx * 31 + tz, seed + 1)) * TILE;
     const z = (tz + hash(k, tx * 17 - tz, seed + 2)) * TILE;
@@ -150,6 +168,8 @@ export function placeProps(ground: Ground, tx: number, tz: number): Prop[] {
 
 export const tinted = (g: BufferGeometry, hex: string, l: Light) => { const c = new Color(hex); return bake(g, (_x, _y, _z, _n, o) => o.copy(c), l.sun, l.light, l.shade); };
 export function propGeometry(kind: PropKind, l: Light): BufferGeometry {
+  const italian = italianGeometry(kind, l);
+  if (italian) return italian;
   const parts: BufferGeometry[] = [];
   if (kind === 'pine') {
     parts.push(tinted(new CylinderGeometry(0.16, 0.24, 1.6, 5, 1, true).translate(0, 0.8, 0), '#6a4f3a', l));
@@ -190,10 +210,11 @@ export function buildRoad(route: Route, from: number, to: number, l: Light): Buf
     colours.push(c, c);
   };
   // Positive offsets are left of centre. Where two roads overlap, the lines between them are left out.
+  const verge = route.def.theme.verge ?? '#a59c82';
   const lay = (a: number, b: number, noLeft: (d: number) => boolean, noRight: (d: number) => boolean, y = 0) => { for (let d = a; d < b; d += 5) {
     const e = Math.min(b, d + 5);
-    if (!noLeft(d)) strip(d, e, 6.4, ROAD_HALF, -0.75, 0, '#a59c82');
-    if (!noRight(d)) strip(d, e, -ROAD_HALF, -6.4, 0, -0.75, '#a59c82');
+    if (!noLeft(d)) strip(d, e, 6.4, ROAD_HALF, -0.75, 0, verge);
+    if (!noRight(d)) strip(d, e, -ROAD_HALF, -6.4, 0, -0.75, verge);
     strip(d, e, ROAD_HALF, -ROAD_HALF, y, y, '#62676d');
     if (!noLeft(d)) strip(d, e, ROAD_HALF - 0.2, ROAD_HALF - 0.34, 0.015, 0.015, '#f2f2ec');
     if (!noRight(d)) strip(d, e, -ROAD_HALF + 0.34, -ROAD_HALF + 0.2, 0.015, 0.015, '#f2f2ec');
