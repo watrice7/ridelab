@@ -22,7 +22,20 @@ You need a Mac with [Node.js 24 or newer](https://nodejs.org) and Xcode, which i
 | Apple chip, macOS 26.6 or newer | The current one from the App Store |
 | Intel, or macOS 15.6 to 26.5 | [Xcode 26.3](https://developer.apple.com/download/all/?q=Xcode%2026.3) from Apple's developer site. Sign in with your normal Apple ID; no paid membership needed |
 
-Xcode 26.3 is older than iPadOS 27 and iOS 27, and people report trouble running apps on those from it.
+Xcode 26.3 is older than iPadOS 27 and iOS 27, and people report trouble running apps on those from it. If you have an iPad or iPhone on 27 and a Mac that cannot run the current Xcode, use the next section instead.
+
+### Without Xcode
+
+GitHub builds the app each time the code changes. It is not signed, so you need a tool that signs it with your Apple ID and installs it. [Sideloadly](https://sideloadly.io) does this on Intel Macs. It is made by someone else, and you type your Apple ID into it, so you may prefer to use a second, free Apple ID.
+
+1. Sign in to GitHub and open the newest run on the [Actions page](https://github.com/watrice7/ridelab/actions). Under **Artifacts**, download **RideLab-ipad-app** and unzip it to get `RideLab.ipa`. The file is there once the **ios (macos-15-intel)** job has a green tick.
+2. Connect the iPad by USB, unlock it and tap **Trust**.
+3. In Sideloadly, choose the iPad, drop in `RideLab.ipa`, enter the Apple ID and press **Start**.
+4. On the iPad, do steps 5 and 6 below.
+
+Repeat steps 2 and 3 every 7 days, with the same Apple ID, without deleting the app.
+
+### With Xcode
 
 1. Download the code and open it in Xcode. In Terminal, in the folder you want to keep it in:
 
