@@ -13,7 +13,7 @@ import { setFtp, settings } from '../settings';
 import { useStore } from '../store';
 import { localDate } from '../analysis/metrics';
 import { Chart, ZoneBars, type Series } from './charts';
-import { clock, day, dec, hours, int, km, kmh, shortDay, span } from './format';
+import { clock, day, dec, feet, FT, hours, int, MILE, miles, mph, shortDay, span } from './format';
 import { useLive } from './hooks';
 import { smooth, StreamChart, type Panel } from './StreamChart';
 
@@ -53,8 +53,8 @@ function Loaded({ a, s, others, newFtp, onBack, onGarage }: { a: Activity; s: St
     if (s.hr) p.push({ key: 'h', name: 'Heart rate', unit: 'bpm', color: 'var(--hr)', data: s.hr, height: 84 });
     if (s.cadence) p.push({ key: 'c', name: 'Cadence', unit: 'rpm', color: 'var(--cadence)', data: smooth(s.cadence, blur), height: 60, floor: 0 });
     if (wbal) p.push({ key: 'w', name: "W' balance", unit: 'kJ left', color: 'var(--power)', data: wbal.map((v) => v / 1000), height: 60, floor: 0, area: true, fmt: (v) => (v === v ? v.toFixed(1) : '–') });
-    if (s.altitude) p.push({ key: 'e', name: 'Elevation', unit: 'm', color: 'var(--soft)', data: s.altitude, height: 46, area: true });
-    if (!s.power && s.speed) p.push({ key: 'v', name: 'Speed', unit: 'km/h', color: 'var(--power)', data: s.speed, height: 90, floor: 0, fmt: (v) => (v * 3.6).toFixed(1) });
+    if (s.altitude) p.push({ key: 'e', name: 'Elevation', unit: 'ft', color: 'var(--soft)', data: s.altitude.map((v) => v / FT), height: 46, area: true });
+    if (!s.power && s.speed) p.push({ key: 'v', name: 'Speed', unit: 'mph', color: 'var(--power)', data: s.speed.map((v) => (v * 3600) / MILE), height: 90, floor: 0, fmt: (v) => (v === v ? v.toFixed(1) : '–') });
     return p;
   }, [s, blur, wbal, m.ftp]);
   const part = useMemo(() => (sel && sel[1] - sel[0] >= 2 ? sectionStats(s, sel[0], sel[1]) : null), [s, sel]);
@@ -83,7 +83,7 @@ function Loaded({ a, s, others, newFtp, onBack, onGarage }: { a: Activity; s: St
       )}
 
       <dl className="figures three">
-        <Fig k="Time" v={clock(a.secs)} n={a.elapsed > a.secs + 60 ? `${clock(a.elapsed)} with stops` : `${km(a.distance)} km`} />
+        <Fig k="Time" v={clock(a.secs)} n={a.elapsed > a.secs + 60 ? `${clock(a.elapsed)} with stops` : `${miles(a.distance)} miles`} />
         {m.np !== undefined && <Fig k="Normalized power" v={int(m.np)} u="W" n={`${int(m.avgPower)} W average, ${dec(m.np / cfg.weightKg, 1)} W/kg`} />}
         {m.loadFrom !== 'none' && <Fig k={m.loadFrom === 'power' ? 'Training load' : 'Load, estimated'} v={int(m.load)} n={m.loadFrom === 'power' ? `intensity ${Math.round(m.intensity! * 100)}% of FTP` : 'from heart rate'} />}
         {m.kj !== undefined && <Fig k="Work" v={int(m.kj)} u="kJ" n={`steadiness ${dec(m.vi)} (1.00 is even)`} />}
@@ -103,7 +103,7 @@ function Loaded({ a, s, others, newFtp, onBack, onGarage }: { a: Activity; s: St
             {part.avgPower !== undefined && <Fig k="Average power" v={int(part.avgPower)} u="W" n={part.np ? `${int(part.np)} W normalized` : `${int(part.maxPower)} W peak`} />}
             {part.avgHr !== undefined && <Fig k="Heart rate" v={int(part.avgHr)} u="bpm" n={`${int(part.maxHr)} peak`} />}
             {part.avgCadence !== undefined && <Fig k="Cadence" v={int(part.avgCadence)} u="rpm" />}
-            {part.avgSpeed !== undefined && <Fig k="Speed" v={kmh(part.avgSpeed)} u="km/h" n={`${int(part.ascent)} m up`} />}
+            {part.avgSpeed !== undefined && <Fig k="Speed" v={mph(part.avgSpeed)} u="mph" n={`${feet(part.ascent)} ft up`} />}
           </dl>
         )}
         {intervals.length > 0 && <p className="quiet">The bars under the power chart mark hard efforts found in this ride.</p>}
@@ -149,7 +149,7 @@ const Fig = ({ k, v, u, n }: { k: string; v: string; u?: string; n?: string }) =
 
 function Compare({ a, b }: { a: Activity; b: Activity }) {
   const rows: [string, (x: Activity) => string][] = [
-    ['Time', (x) => hours(x.secs)], ['Distance', (x) => `${km(x.distance)} km`], ['Normalized power', (x) => `${int(x.summary.np)} W`], ['Load', (x) => int(x.summary.load)],
+    ['Time', (x) => hours(x.secs)], ['Distance', (x) => `${miles(x.distance)} miles`], ['Normalized power', (x) => `${int(x.summary.np)} W`], ['Load', (x) => int(x.summary.load)],
     ['Heart rate', (x) => `${int(x.summary.avgHr)} bpm`], ['Watts per heartbeat', (x) => dec(x.summary.ef)], ['Heart rate drift', (x) => (x.summary.drift === undefined ? '–' : `${dec(x.summary.drift, 1)}%`)], ['Cadence', (x) => int(x.summary.avgCadence)],
   ];
   return <div className="scroll"><table className="data"><thead><tr><th /><th>This ride</th><th>{b.name}, {shortDay(b.start)}</th></tr></thead><tbody>{rows.map(([k, f]) => <tr key={k}><td>{k}</td><td>{f(a)}</td><td>{f(b)}</td></tr>)}</tbody></table></div>;

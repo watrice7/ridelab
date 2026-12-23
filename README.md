@@ -50,7 +50,13 @@ Xcode 26.3 is older than iPadOS 27 and iOS 27, and people report trouble running
 
 Apps signed with a free Apple ID stop opening after 7 days. Connect the iPad and press play in Xcode again. Your rides stay.
 
-**Do not delete the app to fix a problem.** Deleting it deletes your rides. Save a backup first in **Settings, Backup**. Each ride is also saved as a FIT file in the Files app, under **On My iPad, RideLab, Rides**, but those go with the app too.
+**Do not delete the app to fix a problem.** Deleting it deletes your rides. Save a backup first in **Settings, Backup**. Each ride is also saved as a FIT file in the Files app, under **On My iPad, RideLab, Rides** (added profiles get a folder each), but those go with the app too.
+
+## Profiles
+
+Tap your name at the top right of the Ride screen to add someone, switch, or change a name. Each profile has its own rides, weight, height, FTP, workouts, settings and garage, all saved on the device. There are no passwords. Paired devices are shared. A backup holds one profile, so make one for each.
+
+Weight is in pounds, height and climbing in feet, distance in miles and speed in mph.
 
 ## First ride with real hardware
 
@@ -85,7 +91,7 @@ It tells you one thing at a time: hold it there, add 40 W, back off 20 W, more p
 
 Choose **Getaway** on the Ride screen, then how long and how hard. After a warm-up, the cops come after you several times, with a recovery between chases and a cool-down at the end.
 
-- **Cops** ride at a share of your FTP on the same hills as you. The screen shows their watts. Last until the timer ends or get 150 m clear to escape. If they catch you, you lose the points in hand; stashed points are safe.
+- **Cops** ride at a share of your FTP on the same hills as you. The screen shows their watts. Last until the timer ends or get 500 ft clear to escape. If they catch you, you lose the points in hand; stashed points are safe.
 - **They adapt.** Each escape makes them a little faster, and each bust a little slower.
 - **Hard roads** split off the main road and go over a hill. Be in the lane on that side when the road splits. Points count double until the bottom.
 - **Sprint zones** pay for watts above your FTP.
@@ -98,11 +104,11 @@ Afterwards the ride page compares you with the cops chase by chase, along with t
 
 Choose **City Escape** on the Ride screen. A motorbike gang chases you instead of the cops. The chases, bikes and difficulty work as in Getaway, but there is no fixed route: you pick left, straight or right at every junction, and the trainer follows the hills you choose. The map is the same every ride, so you can learn it.
 
-- **Choosing a turn.** The lane you are in at the junction is the way you go. Move with **Z** and **A** on the Click, or tap a street on the screen. The choice locks 10 m before the junction, and you start the next street in the middle lane.
+- **Choosing a turn.** The lane you are in at the junction is the way you go. Move with **Z** and **A** on the Click, or tap a street on the screen. The choice locks about 35 ft before the junction, and you start the next street in the middle lane.
 - **Points depend on the street.** Flat main streets pay normal points. Climbs, ramps and the night market pay double, and the steepest climbs pay triple. The buttons and the map use the same colours.
 - **Parcels.** Collect one at the orange light and take it to the blue one for 300 points, more on a harder street.
-- **Hideouts.** During a chase, reach the green light with at least 35 m between you and the gang and the chase is over.
-- **Roadblocks** close one way out of a junction during a chase. Riding through one costs you 25 m. There is always another way.
+- **Hideouts.** During a chase, reach the green light with at least 115 ft between you and the gang and the chase is over.
+- **Roadblocks** close one way out of a junction during a chase. Riding through one costs you 80 ft. There is always another way.
 - **Trams.** Between chases, beat one to the junction for 150 points or more.
 - **Traffic.** Taxis come towards you on the left. Dodging one late pays a little; hitting one costs speed.
 

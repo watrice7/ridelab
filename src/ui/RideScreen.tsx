@@ -15,7 +15,7 @@ import { climbAhead, type Road, type Route } from '../world/route';
 import { VIEWS, type View } from '../world/world';
 import { Ahead, CityHud } from './CityHud';
 import { Coming, Dash, type Mission } from './Dash';
-import { clock, int, km, span } from './format';
+import { clock, far, feet, int, miles, span } from './format';
 import { Icon } from './Icon';
 import { Profile } from './RideHome';
 import { WorkoutShape } from './WorkoutShape';
@@ -110,7 +110,7 @@ function Hud({ ride, view, cycle, battery, dash, weight, trainerLink, note, onDo
     if (s.workoutDone) return { figure: 'Done', title: 'Workout complete', next: 'Keep riding, or pause to finish' };
     if (g && chase) return { figure: clock(g.left), count: g.left <= 5, title: `${them} ${are} riding at ${Math.round(g.copWatts)} W`, next: undefined };
     if (g) return g.part === 'done' ? { figure: 'Safe', title: 'You made it', next: 'Keep riding, or pause to finish' } : g.part === 'home' ? { figure: clock(g.left), title: 'Cool down', next: 'Spin easy' } : { figure: clock(g.left), count: g.left <= 5, title: g.part === 'warmup' ? 'Warm up' : 'Get your breath back', next: `Then ${them.toLowerCase()} ${come} after you` };
-    if (hill) return hill.in ? { figure: km(hill.in), unit: 'km', title: 'Next climb', next: `${km(hill.left)} km at ${hill.grade.toFixed(1)}%` } : { figure: km(hill.left), unit: 'km', title: 'To the top', next: `${hill.grade.toFixed(1)}% on average`, done: hill.done };
+    if (hill) return hill.in ? { ...far(hill.in), title: 'Next climb', next: `${Object.values(far(hill.left)).join(' ')} at ${hill.grade.toFixed(1)}%` } : { ...far(hill.left), title: 'To the top', next: `${hill.grade.toFixed(1)}% on average`, done: hill.done };
     return { figure: (s.power3 / weight).toFixed(1), unit: 'W/kg', title: 'Enjoy the ride', next: 'No climbs for a while' };
   }, [s, hill]); // eslint-disable-line react-hooks/exhaustive-deps
   const rear = useRef<HTMLDivElement>(null);
@@ -139,7 +139,7 @@ function Hud({ ride, view, cycle, battery, dash, weight, trainerLink, note, onDo
         {(s.phase === 'ready' || paused) && !busy && (
           <div className="veil">
             <h1>{paused ? 'Paused' : 'Start pedalling'}</h1>
-            {paused ? <p>{s.auto ? 'Start pedalling to carry on.' : `${clock(s.elapsed)} ridden, ${km(s.distance)} km.`}</p> : <p>The clock starts when you do.</p>}
+            {paused ? <p>{s.auto ? 'Start pedalling to carry on.' : `${clock(s.elapsed)} ridden, ${miles(s.distance)} miles.`}</p> : <p>The clock starts when you do.</p>}
             <div className="row">
               {paused && <button className="primary" onClick={() => ride.resume()}>Keep riding</button>}
               {paused && <button onClick={finish}>Finish and save</button>}
@@ -164,7 +164,7 @@ function Hud({ ride, view, cycle, battery, dash, weight, trainerLink, note, onDo
 
 function GameHud({ g, rear, steer }: { g: GameState; rear: React.RefObject<HTMLDivElement | null>; steer(by: 1 | -1): void }) {
   const chase = g.part === 'chase';
-  const where = (n: number) => `${Math.max(10, Math.round(n / 10) * 10)} m`;
+  const where = (n: number) => `${feet(Math.max(15.24, n), 50)} ft`;
   const side = g.fork && (g.fork.side === 1 ? 'right' : 'left');
   const ready = g.fork && g.lane === g.fork.side;
   const tip = g.trap?.inside ? 'Sprint now, as hard as you can'
@@ -180,8 +180,8 @@ function GameHud({ g, rear, steer }: { g: GameState; rear: React.RefObject<HTMLD
         {chase && <div className="rear" ref={rear} aria-hidden="true" />}
         <div className={`status-line ${chase && g.gap < 25 ? 'close' : ''}`}>
           {chase ? <>
-            <b data-testid="gap">{Math.max(0, Math.round(g.gap))} m</b>
-            <div><strong>{g.gap < 25 ? 'They are right behind you' : g.gap < 70 ? 'Keep above their pace' : 'You are pulling away'}</strong><span>{tip ?? `Hold on for ${clock(g.left)}, or get 150 m clear`}</span></div>
+            <b data-testid="gap">{feet(Math.max(0, g.gap))} ft</b>
+            <div><strong>{g.gap < 25 ? 'They are right behind you' : g.gap < 70 ? 'Keep above their pace' : 'You are pulling away'}</strong><span>{tip ?? `Hold on for ${clock(g.left)}, or get 500 ft clear`}</span></div>
           </> : <div><strong>{tip ?? headline}</strong><span>{tip ? headline : calm}</span></div>}
         </div>
       </div>

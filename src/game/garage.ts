@@ -1,5 +1,6 @@
 import type { Activity } from '../analysis/types';
 import { CW, steadySpeed } from '../engine/physics';
+import { keyFor, ME } from '../profiles';
 import { createSavedStore } from '../store';
 
 /** Bikes make the rider faster in the game. The trainer still feels the same, and other rides are not affected. */
@@ -14,7 +15,7 @@ export const BIKES: Bike[] = [
 ];
 
 export interface Garage { points: number; earned: number; owned: string[]; bike: string; paid: string[]; best: number }
-export const garage = createSavedStore<Garage>('ridelab.garage', { points: 0, earned: 0, owned: ['runabout'], bike: 'runabout', paid: [], best: 0 });
+export const garage = createSavedStore<Garage>(keyFor(ME, 'garage'), { points: 0, earned: 0, owned: ['runabout'], bike: 'runabout', paid: [], best: 0 });
 export const currentBike = () => BIKES.find((b) => b.id === garage.get().bike) ?? BIKES[0];
 
 /** Pay a ride's points in, once, however many times the ride is saved or recovered. */

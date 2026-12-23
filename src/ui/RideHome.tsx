@@ -3,12 +3,14 @@ import { devices, type Slot } from '../ble/devices';
 import { plannedLoad, totalSecs, type Workout } from '../engine/workout';
 import { BIKES, garage } from '../game/garage';
 import { LEVELS, type Level } from '../game/game';
+import { myName } from '../profiles';
 import { settings } from '../settings';
 import { useStore } from '../store';
 import { Trip, type Turn } from '../world/city';
 import { getRoute, ROUTES, type Road, type Route } from '../world/route';
 import type { View } from '../world/world';
-import { hours, int } from './format';
+import { feet, hours, int, miles } from './format';
+import { Face } from './Profiles';
 import { WorkoutShape } from './WorkoutShape';
 import { WorldView } from './WorldView';
 
@@ -22,7 +24,7 @@ export function Profile({ route, at, height = 56 }: { route: Route; at?: number;
   }, [route, height]);
   const x = at === undefined ? 0 : ((at % route.length) / route.length) * 1000;
   return (
-    <svg className="profile" viewBox={`0 0 1000 ${height}`} preserveAspectRatio="none" style={{ height }} role="img" aria-label={`Elevation profile, highest point ${Math.round(top)} metres`}>
+    <svg className="profile" viewBox={`0 0 1000 ${height}`} preserveAspectRatio="none" style={{ height }} role="img" aria-label={`Elevation profile, highest point ${feet(top)} feet`}>
       <path d={area} className="hill" /><path d={line} className="ridge" vectorEffect="non-scaling-stroke" />
       {at !== undefined && <line x1={x} x2={x} y1={0} y2={height} className="now" vectorEffect="non-scaling-stroke" />}
     </svg>
@@ -41,7 +43,7 @@ export function RideHome({ workout, onClearWorkout, onStart, go }: { workout?: W
   const tour = useMemo(() => (inCity ? new Trip({ i: 4, j: 4, dir: 3 }) : null), [inCity]);
   const purse = useStore(garage);
   const look = useMemo(() => BIKES.find((b) => b.id === purse.bike), [purse.bike]);
-  const climbing = useMemo(() => Math.round(route.climbing), [route]);
+  const climbing = useMemo(() => route.climbing, [route]);
   const started = useMemo(() => performance.now(), [route, tour]);
   const ready = dev.slots.trainer.link === 'connected';
   const plan = workout && plannedLoad(workout);
@@ -53,6 +55,7 @@ export function RideHome({ workout, onClearWorkout, onStart, go }: { workout?: W
           if (tour) for (let e = tour.advance(m); e; e = tour.advance(m)) if (e === 'street') tour.choose((Math.floor(Math.random() * 3) - 1) as Turn);
           return { distance: tour ? m : route.length * 0.24 + m, speed: 5, cadence: 62, power: 120 };
         }} />
+        <button className="who" onClick={() => go('profiles')} aria-label={`Profile: ${myName()}. Switch or add`}><Face name={myName()} />{myName()}</button>
         {!inCity && <div className="routepick" role="radiogroup" aria-label="Route">
           {ROUTES.map((r) => <button key={r.id} role="radio" aria-checked={r.id === route.def.id} onClick={() => settings.set({ lastRoute: r.id })}>{r.name}</button>)}
         </div>}
@@ -64,7 +67,7 @@ export function RideHome({ workout, onClearWorkout, onStart, go }: { workout?: W
             <p>You choose the way at every junction. Main streets are flat and safe. Hills, ramps and the night market are harder work and pay two or three times the points.</p>
           </> : <>
             <h1>{route.def.name}</h1>
-            <p>{route.def.about}. {route.def.km} km a lap with {climbing} m of climbing.</p>
+            <p>{route.def.about}. {miles(route.length)} miles a lap with {feet(climbing, 10)} ft of climbing.</p>
             <Profile route={route} height={60} />
           </>}
         </div>

@@ -5,12 +5,14 @@ import { isBackup, makeBackup, restoreBackup } from '../data/backup';
 import { db, rescore } from '../data/db';
 import { fileStamp, shareFile } from '../data/files';
 import { currentFtp, setFtp, settings, type Settings as S } from '../settings';
+import { myName } from '../profiles';
 import { useStore } from '../store';
+import { Height, Weight } from './Body';
 import { int } from './format';
 import { useLive } from './hooks';
 import { Num } from './Workouts';
 
-export function Settings() {
+export function Settings({ onProfiles }: { onProfiles(): void }) {
   const s = useStore(settings);
   const [ftp, setF] = useState(currentFtp());
   const [msg, setMsg] = useState('');
@@ -29,13 +31,15 @@ export function Settings() {
     <main className="page">
       <h1>Settings</h1>
       {msg && <p className="notice" role="status">{msg}</p>}
+      <section><h2>Profile</h2><p>These settings are for <b>{myName()}</b>. <button className="link" onClick={onProfiles}>Switch or add a profile</button></p></section>
       <section><h2>FTP</h2><p>The power you could hold for about an hour. Workouts, zones and load all depend on it. Not sure? Ride the ramp test.</p>
         <div className="row"><Num id="ftp" label="FTP" unit="W" value={ftp} min={50} max={600} onChange={setF} /><button className="primary" disabled={ftp === currentFtp()} onClick={() => saveFtp(ftp)}>Save from today</button></div>
         {guess && Math.abs(guess - currentFtp()) > 4 && <p>Your best efforts in the last 90 days suggest about <b>{int(guess)} W</b>. <button className="link" onClick={() => saveFtp(Math.round(guess))}>Use {int(guess)} W</button></p>}
         {s.ftp.length > 0 && <FtpList s={s} changed={() => setDirty(true)} />}
       </section>
       <section><h2>You and your bike</h2>
-        <div className="grid"><Num id="kg" label="Your weight" unit="kg" value={s.weightKg} min={30} max={200} step={0.5} onChange={(weightKg) => settings.set({ weightKg })} /><Num id="bike" label="Bike weight" unit="kg" value={s.bikeKg} min={4} max={30} step={0.5} onChange={(bikeKg) => settings.set({ bikeKg })} /></div></section>
+        <div className="grid"><Weight id="weight" label="Your weight" kg={s.weightKg} min={66} max={440} onChange={(weightKg) => settings.set({ weightKg })} /><Height m={s.heightM} onChange={(heightM) => settings.set({ heightM })} /><Weight id="bike" label="Bike weight" kg={s.bikeKg} min={9} max={66} onChange={(bikeKg) => settings.set({ bikeKg })} /></div>
+        <p className="quiet">Weight sets how fast you climb. Taller riders catch a little more wind.</p></section>
       <section><h2>Heart rate</h2><p>Threshold is roughly your average over an all-out hour. It sets your zones and scores rides without a power meter.</p>
         <div className="grid"><Num id="lthr" label="Threshold" unit="bpm" value={s.lthr} min={80} max={220} onChange={(lthr) => hr({ lthr })} /><Num id="maxhr" label="Maximum" unit="bpm" value={s.maxHr} min={100} max={230} onChange={(maxHr) => hr({ maxHr })} /><Num id="resthr" label="Resting" unit="bpm" value={s.restHr} min={30} max={100} onChange={(restHr) => hr({ restHr })} /></div></section>
       {dirty && <section className="callout"><p>Past rides still use the old numbers.</p><button className="primary" disabled={busy} onClick={score}>Update past rides</button></section>}
@@ -45,7 +49,7 @@ export function Settings() {
         <p className="quiet">At 50%, a 10% climb feels like 5% on the pedals. Your speed on the hill is the same either way.</p>
         <label className="check"><input id="battery" type="checkbox" checked={s.battery} onChange={(e) => settings.set({ battery: e.target.checked })} />Save battery: draw the world at 30 frames a second</label>
         <label className="check"><input id="sound" type="checkbox" checked={s.sound} onChange={(e) => settings.set({ sound: e.target.checked })} />Play sounds in the games</label></section>
-      <section><h2>Backup</h2><p>One file with every ride, workout and setting. Deleting the app deletes your rides, so save a backup somewhere else now and then, and before removing the app.</p>
+      <section><h2>Backup</h2><p>One file with every ride, workout and setting in {myName()}'s profile. Back up each profile separately. Deleting the app deletes your rides, so save a backup somewhere else now and then, and before removing the app.</p>
         <div className="row">
           <button className="primary" disabled={busy} onClick={() => run(async () => { const b = await makeBackup(settings.get(), (d, t) => setMsg(`Packing ride ${d} of ${t}`)); await shareFile(`ridelab-backup-${fileStamp(Date.now())}.zip`, b); return 'Backup ready.'; })}>Make a backup</button>
           <button disabled={busy} onClick={() => file.current!.click()}>Restore a backup</button>

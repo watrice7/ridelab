@@ -10,7 +10,7 @@ export const CHANNELS = ['power', 'hr', 'cadence', 'speed', 'distance', 'altitud
 export type Channel = (typeof CHANNELS)[number];
 
 export interface Athlete {
-  weightKg: number; bikeKg: number;
+  weightKg: number; bikeKg: number; heightM: number;
   lthr: number; maxHr: number; restHr: number;
   ftp: { from: string; watts: number }[]; // from = local date YYYY-MM-DD, ascending
 }

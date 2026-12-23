@@ -116,6 +116,36 @@ test('ramp test ends when the legs do and offers a new FTP', async ({ page }) =>
   await expect(page.getByLabel('FTP (W)').first()).not.toHaveValue('230');
 });
 
+test('profiles keep their own numbers and rides, in pounds, feet and miles an hour', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Your name').fill('Sam');
+  await page.getByLabel('Your weight (lb)').fill('180');
+  await page.getByLabel('ft', { exact: true }).fill('6'); await page.getByLabel('in', { exact: true }).fill('1');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText(/miles a lap with [\d,]+ ft of climbing/)).toBeVisible();
+  await tab(page, 'Devices'); await page.getByRole('button', { name: 'Use pretend devices' }).click(); await expect(page.locator('.light.connected')).toHaveCount(3);
+  await tab(page, 'Ride'); await page.getByRole('button', { name: 'Start riding' }).click();
+  await expect(page.getByTestId('time')).not.toHaveText('0:00');
+  await expect(page.getByText('mph')).toBeVisible();
+  await forward(page, 60); await page.getByRole('button', { name: 'Pause' }).click(); await page.getByRole('button', { name: 'Finish and save' }).click();
+  await expect(page.getByRole('heading', { name: 'Tuscan hills' })).toBeVisible();
+
+  await tab(page, 'Ride'); await page.getByRole('button', { name: /^Profile: Sam/ }).click();
+  await expect(page.getByText('Riding now, 1 ride')).toBeVisible();
+  await page.getByRole('button', { name: 'Add a profile' }).click();
+  await page.getByLabel('Your name').fill('Alex'); await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: /^Profile: Alex/ }).click();
+  await expect(page.getByText('Riding now, 0 rides')).toBeVisible();
+  await page.getByRole('button', { name: 'Add a profile' }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  await page.getByRole('button', { name: /^Profile: Sam/ }).click();
+  await page.getByRole('button', { name: 'Delete Alex' }).click(); await page.getByRole('button', { name: 'Delete Alex' }).click();
+  await expect(page.getByRole('listitem')).toHaveCount(1);
+  await tab(page, 'Settings');
+  await expect(page.getByLabel('Your weight (lb)')).toHaveValue('180'); await expect(page.getByLabel('ft', { exact: true })).toHaveValue('6'); await expect(page.getByLabel('in', { exact: true })).toHaveValue('1');
+});
+
 test('import a big export, then trends, backup and restore', async ({ page }) => {
   const { zip, rides, copies } = exportZip(20);
   await begin(page, false);

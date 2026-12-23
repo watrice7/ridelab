@@ -10,7 +10,7 @@ import { writeFit } from '../src/data/fitWrite';
 import { Importer, parseCsv } from '../src/data/importer';
 import { NotARide, parseFit, parseGpx, parseTcx, toStreams } from '../src/data/parse';
 
-const athlete: Athlete = { weightKg: 75, bikeKg: 8, lthr: 165, maxHr: 185, restHr: 50, ftp: [{ from: '2025-01-01', watts: 250 }] };
+const athlete: Athlete = { weightKg: 75, bikeKg: 8, heightM: 1.78, lthr: 165, maxHr: 185, restHr: 50, ftp: [{ from: '2025-01-01', watts: 250 }] };
 const T0 = Date.UTC(2025, 4, 10, 8, 0, 0);
 
 function ride(start = T0, n = 900, withHr = true): [Activity, Streams] {

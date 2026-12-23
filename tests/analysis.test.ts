@@ -6,7 +6,7 @@ import type { Athlete, Streams } from '../src/analysis/types';
 
 const flat = (n: number, v: number) => new Float32Array(n).fill(v);
 const join = (...a: Float32Array[]) => { const o = new Float32Array(a.reduce((s, x) => s + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
-const athlete: Athlete = { weightKg: 75, bikeKg: 8, lthr: 165, maxHr: 185, restHr: 50, ftp: [{ from: '2025-01-01', watts: 200 }, { from: '2025-06-01', watts: 250 }] };
+const athlete: Athlete = { weightKg: 75, bikeKg: 8, heightM: 1.78, lthr: 165, maxHr: 185, restHr: 50, ftp: [{ from: '2025-01-01', watts: 200 }, { from: '2025-06-01', watts: 250 }] };
 
 describe('ride metrics', () => {
   it('scores an hour at FTP as 100 with intensity 1', () => {

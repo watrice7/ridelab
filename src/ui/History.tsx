@@ -4,7 +4,7 @@ import { db } from '../data/db';
 import type { ImportProgress } from '../data/importer';
 import { settings } from '../settings';
 import { createStore, useStore } from '../store';
-import { hours, int, km } from './format';
+import { hours, int, miles } from './format';
 import { useLive } from './hooks';
 
 /** Lives outside the page so an import carries on while you look around. */
@@ -74,7 +74,7 @@ export function History({ open }: { open(id: string): void }) {
             <li key={r.id}><button onClick={() => open(r.id)}>
               <time>{new Date(r.start).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })}</time>
               <span className="name"><b>{r.name}</b><small>{r.indoor ? 'Indoor' : 'Outdoor'}, from {r.source}</small></span>
-              <span><b>{hours(r.secs)}</b><small>{km(r.distance)} km</small></span>
+              <span><b>{hours(r.secs)}</b><small>{miles(r.distance)} mi</small></span>
               <span><b>{r.summary.np ? `${int(r.summary.np)} W` : r.summary.avgHr ? `${int(r.summary.avgHr)} bpm` : '–'}</b><small>{r.summary.np ? 'normalized' : 'average'}</small></span>
               <span><b>{r.summary.loadFrom === 'none' ? '–' : int(r.summary.load)}</b><small>{r.summary.loadFrom === 'heart rate' ? 'load, est.' : 'load'}</small></span>
             </button></li>

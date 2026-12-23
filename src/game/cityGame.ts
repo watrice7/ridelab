@@ -158,7 +158,7 @@ export class CityGame extends Game {
     const block = this.blocks.find((x) => x.i === leg.i && x.j === leg.j && x.dir === leg.dir);
     if (block && a <= BLOCK_M && b > BLOCK_M) {
       this.blocks = this.blocks.filter((x) => x !== block);
-      if (this.chasing) { this.gap = Math.max(1, this.gap - 25); scale = 0.6; this.onEvent?.('block', 'Roadblock. They gained 25 metres on you'); }
+      if (this.chasing) { this.gap = Math.max(1, this.gap - 25); scale = 0.6; this.onEvent?.('block', 'Roadblock. They gained 80 feet on you'); }
     }
     const stop = leg.straight + R - 4;
     if (this.tram && this.tram.in <= 0 && this.tram.in > -1.6 && a <= stop && b > stop && steps(this.tram, city.end(leg)) === 0) scale = Math.min(scale, 0.5);

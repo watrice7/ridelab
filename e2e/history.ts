@@ -3,7 +3,7 @@ import { summarize } from '../src/analysis/metrics';
 import type { Activity, Athlete, Streams } from '../src/analysis/types';
 import { writeFit } from '../src/data/fitWrite';
 
-const athlete: Athlete = { weightKg: 75, bikeKg: 8, lthr: 165, maxHr: 185, restHr: 55, ftp: [{ from: '2000-01-01', watts: 230 }] };
+const athlete: Athlete = { weightKg: 75, bikeKg: 8, heightM: 1.78, lthr: 165, maxHr: 185, restHr: 55, ftp: [{ from: '2000-01-01', watts: 230 }] };
 let seed = 7;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 

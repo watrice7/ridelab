@@ -6,7 +6,7 @@ import type { Ride, RideState } from '../engine/ride';
 import type { Step, Workout } from '../engine/workout';
 import type { DashStyle } from '../settings';
 import { zoneColor } from './charts';
-import { clock, km, span } from './format';
+import { clock, feet, miles, mph, span } from './format';
 import { Icon } from './Icon';
 
 /** The words beside the dial: a big figure, what to do about it, and what comes next. */
@@ -35,9 +35,9 @@ export function Dash({ kind, ride, s, e, ftp, mission, aimRpm, strip, extras }: 
       )}
 
       <div className="pod right">
-        <p className="trip"><b data-testid="time">{clock(s.elapsed)}</b><span>{km(s.distance, 2)} km</span><span>{Math.round(s.climbed)} m up</span></p>
+        <p className="trip"><b data-testid="time">{clock(s.elapsed)}</b><span>{miles(s.distance, 2)} mi</span><span>{feet(s.climbed)} ft up</span></p>
         <div className="stats">
-          <p><b>{(s.speed * 3.6).toFixed(1)}</b><span>km/h</span></p>
+          <p><b>{mph(s.speed)}</b><span>mph</span></p>
           <p><b data-testid="cadence">{Math.round(s.cadence)}</b><span>{aimRpm ? `of ${aimRpm} rpm` : 'rpm'}</span></p>
           <p><b data-testid="hr">{s.hr ?? '–'}</b><span>bpm</span></p>
           <p><b>{s.grade.toFixed(1)}</b><span>% slope</span></p>

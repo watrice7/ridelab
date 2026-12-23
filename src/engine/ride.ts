@@ -12,7 +12,7 @@ import { Trip, type Turn } from '../world/city';
 import type { Road } from '../world/route';
 import { band } from './effort';
 import { GEARS, RatioEstimator, START_GEAR, TRAINER_CRR, trainerGrade } from './gears';
-import { CW, stepSpeed, totalMass } from './physics';
+import { CW, dragOf, stepSpeed, totalMass } from './physics';
 import { WorkoutRunner, type Workout } from './workout';
 import { ftpOn, localDate } from '../analysis/metrics';
 
@@ -65,7 +65,9 @@ export class Ride {
     const ftp = ftpOn(settings.get(), localDate(Date.now()));
     if (workout) this.runner = new WorkoutRunner(workout, ftp);
     if (plan) {
-      const g = route instanceof Trip ? new CityGame(route, plan, ftp, totalMass(settings.get())) : new Game(route, plan, ftp, totalMass(settings.get()));
+      const cfg = settings.get();
+      const g = route instanceof Trip ? new CityGame(route, plan, ftp, totalMass(cfg)) : new Game(route, plan, ftp, totalMass(cfg));
+      g.cw = dragOf(cfg); // the chasers are built like the rider, so being tall is no handicap
       g.onEvent = (e, text) => { if (text) this.toast(text); this.onGameEvent?.(e); };
       // Each chase becomes a lap, so the analysis can compare them.
       g.onChase = (secs, label, target) => { const n = this.samples.length; const start = Math.max(0, n - secs); if (n > start) this.laps.push({ start, secs: n - start, label, target }); };
@@ -188,8 +190,9 @@ export class Ride {
     }
 
     const kg = totalMass(settings.get());
+    const cw = dragOf(settings.get());
     const bike = this.game && currentBike();
-    let speed = bike ? stepSpeed(s.speed, power, s.grade, kg - bike.kgOff, dt, CW * bike.aero) : stepSpeed(s.speed, power, s.grade, kg, dt);
+    let speed = bike ? stepSpeed(s.speed, power, s.grade, kg - bike.kgOff, dt, cw * bike.aero) : stepSpeed(s.speed, power, s.grade, kg, dt, cw);
     const distance = s.distance + speed * dt;
     if (this.game) speed *= this.game.step(dt, s.distance, { power: live.power, speed, distance, grade: s.grade });
     const on = this.game?.on;

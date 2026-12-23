@@ -2,6 +2,7 @@ import Dexie, { type EntityTable, type Table } from 'dexie';
 import { summarize } from '../analysis/metrics';
 import type { Activity, Athlete, GameResult, Lap, Streams } from '../analysis/types';
 import type { Workout } from '../engine/workout';
+import { dbFor, ME } from '../profiles';
 
 export type StreamsRow = Streams & { id: string };
 /** Five-second pieces of the ride in progress, kept until it is saved or discarded. */
@@ -21,7 +22,7 @@ class RideDb extends Dexie {
   chunks!: Table<LiveChunk, number>;
   live!: EntityTable<LiveMeta, 'id'>;
   constructor() {
-    super('ridelab');
+    super(dbFor(ME));
     this.version(1).stores({ activities: 'id, start', streams: 'id', workouts: 'id', chunks: '++seq, rideId', live: 'id' });
   }
 }

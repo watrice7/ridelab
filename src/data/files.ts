@@ -1,6 +1,7 @@
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { Capacitor } from '@capacitor/core';
+import { ME, myName } from '../profiles';
 
 function toBase64(b: Uint8Array): string {
   let s = '';
@@ -38,7 +39,7 @@ export const fileStamp = (ms: number) => {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
 };
-/** Keep a copy of each ride where the Files app can see it. */
+/** Keep a copy of each ride where the Files app can see it. Everyone but the first profile gets a folder of their own. */
 export async function keepCopy(start: number, bytes: Uint8Array) {
-  if (Capacitor.isNativePlatform()) await writeNative(`Rides/${fileStamp(start)}.fit`, new Blob([bytes as BlobPart]), Directory.Documents);
+  if (Capacitor.isNativePlatform()) await writeNative(`Rides/${ME ? `${myName().replace(/[^\p{L}\p{N} _-]/gu, '').trim() || ME}/` : ''}${fileStamp(start)}.fit`, new Blob([bytes as BlobPart]), Directory.Documents);
 }

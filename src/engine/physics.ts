@@ -9,6 +9,8 @@ const DRIVETRAIN = 0.975;
 /** Below this speed (m/s) power stops turning into more push. Too high, and a light rider or an easy spin stalls on a steep hill. */
 const CRAWL = 0.3;
 export const CW = 0.5 * RHO * CDA; // kg/m
+/** Air drag for a rider this tall. Frontal area grows with height to the power 0.725 (Du Bois), and CW is for 1.78 m (5 ft 10). */
+export const dragOf = (r: { heightM: number }) => CW * (r.heightM / 1.78) ** 0.725;
 export const totalMass = (r: RiderModel) => r.weightKg + r.bikeKg;
 
 /** Resisting force on the road in newtons. grade is a percentage. */

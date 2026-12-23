@@ -3,7 +3,7 @@ import type { Ride } from '../engine/ride';
 import { CityGame, type CityState } from '../game/cityGame';
 import type { GameState } from '../game/game';
 import { city, NX, NZ, steps, turned, type Street, type Trip, type Turn } from '../world/city';
-import { clock, int } from './format';
+import { clock, feet, int } from './format';
 import { Icon } from './Icon';
 
 /** What a street pays, the same colours on the map and the buttons. */
@@ -14,7 +14,7 @@ const away = (n: number) => (n <= 1 ? 'at the next junction' : `${n} streets awa
 /** The one thing worth saying right now. */
 export function cityTip(g: GameState, c: CityState): string {
   if (c.tram !== null) return `Tram in ${Math.ceil(c.tram)} s. Sprint to the junction`;
-  if (g.part === 'chase') return `${clock(g.left)} to go. ${c.goal === 'hideout' ? `Hideout ${away(c.away)}` : 'Or get 150 m clear'}`;
+  if (g.part === 'chase') return `${clock(g.left)} to go. ${c.goal === 'hideout' ? `Hideout ${away(c.away)}` : 'Or get 500 ft clear'}`;
   if (c.goal === 'parcel') return `Parcel ${away(c.away)}`;
   if (c.goal === 'drop') return `Take the parcel to the blue light, ${away(c.away)}`;
   return '';
@@ -31,7 +31,7 @@ export function CityHud({ g, c, ride, rear }: { g: GameState; c: CityState; ride
       <div className="gamebar">
         {chase && <div className="rear" ref={rear} aria-hidden="true" />}
         <div className={`status-line ${chase && g.gap < 25 ? 'close' : ''}`}>
-          {chase && <b data-testid="gap">{Math.max(0, Math.round(g.gap))} m</b>}
+          {chase && <b data-testid="gap">{feet(Math.max(0, g.gap))} ft</b>}
           <div><strong>{headline}</strong><span data-testid="tip">{tip}</span></div>
         </div>
       </div>
@@ -49,7 +49,7 @@ const SAY = { [-1]: 'Left', 0: 'Straight on', 1: 'Right' } as const;
 /** The three ways out of the next junction. Each is also a lane, so they double as steering. */
 function Ways({ c, lane, take }: { c: CityState; lane: number; take(t: Turn): void }) {
   return (
-    <div className="ways" role="group" aria-label={`Next junction in ${Math.round(c.in)} metres`}>
+    <div className="ways" role="group" aria-label={`Next junction in ${feet(c.in)} feet`}>
       {([-1, 0, 1] as Turn[]).map((t) => {
         const o = c.options.find((x) => x.turn === t);
         const steep = o && Math.round(o.climb);

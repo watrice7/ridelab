@@ -1,6 +1,6 @@
 import type { GameResult } from '../analysis/types';
 import type { CityState } from './cityGame';
-import { stepSpeed } from '../engine/physics';
+import { CW, stepSpeed } from '../engine/physics';
 import type { Fork, Road } from '../world/route';
 
 export type Level = 'easy' | 'normal' | 'hard';
@@ -69,6 +69,8 @@ export class Game {
   /** A chase ended: how long it was, what happened, and the power the cops averaged. */
   onChase?: (secs: number, label: string, watts: number) => void;
   private copSpeed = 0;
+  /** The chasers' air drag. */
+  cw = CW;
   private copPace = 1;
   private copWatts = 0;
   private copJoules = 0;
@@ -158,7 +160,7 @@ export class Game {
     this.copJoules += this.copWatts * dt;
     if (i.power === null) return; // the trainer dropped out: nobody gets caught by a Bluetooth fault
     if (this.copSpeed === 0) this.copSpeed = i.speed;
-    this.copSpeed = stepSpeed(this.copSpeed, this.copWatts, i.grade, this.kg, dt);
+    this.copSpeed = stepSpeed(this.copSpeed, this.copWatts, i.grade, this.kg, dt, this.cw);
     this.gap += (i.speed - this.copSpeed) * dt;
     if (this.gap >= AWAY) this.away();
     else if (this.gap <= 0) {
