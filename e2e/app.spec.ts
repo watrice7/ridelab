@@ -277,10 +277,10 @@ test('city escape: pick turns, deliver a parcel, get chased, hide and get paid',
   await expect(page.getByTestId('gap')).toBeVisible();
   await expect(page.locator('.rear')).toBeVisible();
   // Hold them off for a while first, as you would on the way to a hideout.
-  await page.evaluate(() => { const r = window.ridelabRide; for (let i = 0; i < 80; i++) { r.game.gap = 80; r.step(0.5); } });
+  await page.evaluate(() => { const r = window.ridelabRide; for (let i = 0; i < 50; i++) { r.game.gap = 80; r.step(0.5); } });
   await goalAhead('hideout');
-  await page.evaluate(() => { const g = window.ridelabRide.game; g.blocks = []; g.gap = 120; });
-  await nextJunction();
+  // The last street could be a slow climb, so neither the clock nor the gap may end the chase before the hideout does.
+  await page.evaluate(() => { const r = window.ridelabRide; const g = r.game; g.now.secs += 200; const n = r.route.current; let k = 0; while (r.route.current === n && k++ < 600) { g.gap = 90; r.step(0.25); } });
   expect(await page.evaluate(() => { const g = window.ridelabRide.game; return [g.result().hideouts, g.chasing]; })).toEqual([1, false]);
   await expect(page.getByTestId('stash')).not.toHaveText('0');
 

@@ -136,6 +136,13 @@ describe('city escape', () => {
       expect(blocked).toBeGreaterThan(20);
     }
   });
+  it('can be ridden up every street on an easy spin', () => {
+    for (const s of all) {
+      const t = new Trip(s); let v = 0; let d = 0; let secs = 0;
+      while (t.toJunction(d) > 0 && secs < 400) { v = stepSpeed(v, 70, t.grade(d), 95, 0.1); d += v * 0.1; secs += 0.1; }
+      expect(secs, `${city.name(s)} ${s.i},${s.j},${s.dir}`).toBeLessThan(400);
+    }
+  });
   it('counts a close call only when you dodge a taxi late', () => {
     const meet = (dodgeAt: number | null, start: -1 | 0) => {
       const g = new CityGame(new Trip(), plan, 240, 83, 5);

@@ -11,6 +11,17 @@ describe('road physics', () => {
     expect(steadySpeed(200, 8, 83) * 3.6).toBeGreaterThan(9);
     expect(steadySpeed(200, 8, 83) * 3.6).toBeLessThan(11);
   });
+  it('crawls up a steep hill at low power instead of stopping', () => {
+    for (const [watts, grade, kg] of [[60, 8, 83], [90, 10, 83], [120, 12, 100], [80, 16, 83]]) for (const from of [0, 5]) {
+      let v = from;
+      for (let t = 0; t < 120; t += 0.1) v = stepSpeed(v, watts, grade, kg, 0.1);
+      expect(v).toBeCloseTo(steadySpeed(watts, grade, kg), 1);
+      expect(v).toBeGreaterThan(0.4);
+    }
+    // Stop pedalling and you do stop.
+    let v = 3; for (let t = 0; t < 30; t += 0.1) v = stepSpeed(v, 0, 8, 83, 0.1);
+    expect(v).toBe(0);
+  });
   it('settles at the steady speed however long the tick is', () => {
     for (const dt of [0.1, 1]) {
       let v = 0;

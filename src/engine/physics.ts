@@ -6,6 +6,8 @@ const RHO = 1.2;
 const CDA = 0.32;
 const CRR = 0.004;
 const DRIVETRAIN = 0.975;
+/** Below this speed (m/s) power stops turning into more push. Too high, and a light rider or an easy spin stalls on a steep hill. */
+const CRAWL = 0.3;
 export const CW = 0.5 * RHO * CDA; // kg/m
 export const totalMass = (r: RiderModel) => r.weightKg + r.bikeKg;
 
@@ -21,7 +23,7 @@ export function stepSpeed(v: number, power: number, grade: number, kg: number, d
   const h = dt / n;
   const inertia = kg + 2.4;
   for (let i = 0; i < n; i++) {
-    const drive = (power * DRIVETRAIN) / Math.max(v, 1.2);
+    const drive = (power * DRIVETRAIN) / Math.max(v, CRAWL);
     v = Math.max(0, v + ((drive - roadForce(v, grade, kg, cw)) / inertia) * h);
   }
   // Nobody wants to ride at the limit of physics on a long descent.
